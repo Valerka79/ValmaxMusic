@@ -2,6 +2,7 @@
 
 package com.metrolist.shared.ui.onboarding
 
+import com.metrolist.shared.generated.resources.logo
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -206,7 +207,11 @@ private fun OnboardingPageLayout(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                welcomeContent(Modifier.size(24.dp))
+                                androidx.compose.foundation.Image(
+                                    painter = org.jetbrains.compose.resources.painterResource(Res.drawable.logo),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                )
                                 Text(stringResource(Res.string.app_name), style = MaterialTheme.typography.titleMedium)
                                 Spacer(Modifier.weight(1f))
                                 IconButton(onClick = { onPausedChange(!paused) }, shapes = IconButtonDefaults.shapes()) {

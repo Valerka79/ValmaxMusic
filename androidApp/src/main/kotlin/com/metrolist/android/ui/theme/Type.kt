@@ -12,6 +12,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
+import com.metrolist.android.R
 import com.metrolist.android.utils.AppFontManager
 import com.metrolist.android.utils.QuickFontManager
 import com.metrolist.shared.settings.FontOption
@@ -19,6 +23,14 @@ import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.theme.MetrolistTypography
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+private val comicTrueMono = FontFamily(
+    Font(R.font.comic_true_mono_regular, FontWeight.Normal),
+    Font(R.font.comic_true_mono_medium, FontWeight.Medium),
+    Font(R.font.comic_true_mono_semibold, FontWeight.SemiBold),
+    Font(R.font.comic_true_mono_bold, FontWeight.Bold),
+    Font(R.font.comic_true_mono_italic, FontWeight.Normal, FontStyle.Italic),
+)
 
 @Composable
 fun getAppTypography(): Typography {
@@ -58,6 +70,8 @@ private fun resolveFontFamily(
     activeFontId: String,
 ): FontFamily {
     when (activeFontId) {
+        QuickFontManager.COMIC_TRUE_MONO_ID -> return comicTrueMono
+
         QuickFontManager.SYSTEM_ID -> {
             return FontFamily.Default
         }
@@ -84,5 +98,5 @@ private fun resolveFontFamily(
         if (customFont != FontFamily.Default) return customFont
     }
 
-    return FontFamily.Default
+    return comicTrueMono
 }

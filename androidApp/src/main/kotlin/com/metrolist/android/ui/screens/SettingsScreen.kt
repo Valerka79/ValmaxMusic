@@ -215,6 +215,19 @@ fun SettingsScreen(
     val fontPrimaryActions =
         listOf(
             SettingsHostAction(
+                id = "comicTrueMono",
+                title = "Comic True Mono",
+                description = stringResource(
+                    if (activeFontId() == QuickFontManager.COMIC_TRUE_MONO_ID)
+                        Res.string.app_font_active
+                    else Res.string.app_font_installed
+                ),
+                onClick = {
+                    SharedPreferences.shared.appFont = FontOption.SYSTEM
+                    SharedPreferences.shared.androidActiveFontId = QuickFontManager.COMIC_TRUE_MONO_ID
+                },
+            ),
+            SettingsHostAction(
                 id = "resetFont",
                 title = stringResource(Res.string.app_font_reset),
                 description = stringResource(Res.string.app_font_reset_description),
@@ -589,7 +602,7 @@ private fun activeFontId(): String =
         when {
             SharedPreferences.shared.appFont == FontOption.GOOGLE_SANS -> QuickFontManager.GOOGLE_SANS_ID
             SharedPreferences.shared.androidCustomFontFile.isNotBlank() -> QuickFontManager.CUSTOM_ID
-            else -> QuickFontManager.SYSTEM_ID
+            else -> QuickFontManager.COMIC_TRUE_MONO_ID
         }
     }
 

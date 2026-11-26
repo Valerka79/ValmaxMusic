@@ -189,7 +189,7 @@
     <string name="import_error_unsupported_playlist_entries">Цей плейліст містить локальні файли або прямі посилання, до яких Android не має доступу. Імпортуйте плейліст із посиланнями YouTube або виберіть локальні файли на комп’ютері.</string>
     <string name="import_error_local_files_require_local_playlist">Локальні аудіофайли можна імпортувати лише до локального плейліста.</string>
     <string name="import_error_file_read_failed">Не вдалося прочитати файл плейліста. Виберіть його ще раз і надайте доступ до файлу.</string>
-    <string name="startup_error_title">Помилка запуску Metrolist</string>
+    <string name="startup_error_title">Помилка запуску Valmax Music</string>
     <string name="lyrics_show_translations">Показувати переклади</string>
     <string name="artist_latest_release">Останній реліз</string>
     <string name="top_tracks">Найпопулярніші треки</string>
@@ -435,7 +435,7 @@
     <string name="onboarding_finish_title">Усе готово</string>
     <string name="onboarding_finish_description">Налаштування завершено. Почніть слухати або спершу перенесіть свій обліковий запис і дані.</string>
     <string name="onboarding_restore_backup">Відновити з резервної копії</string>
-    <string name="onboarding_settings_hint">Відкрийте Параметри в меню праворуч угорі, щоб налаштувати Metrolist.</string>
+    <string name="onboarding_settings_hint">Відкрийте Параметри в меню праворуч угорі, щоб налаштувати Valmax Music.</string>
     <string name="onboarding_no_saved_accounts">Пов'язаних облікових записів не знайдено.</string>
     <string name="onboarding_account_picture">Зображення профілю користувача %1$s</string>
     <string name="onboarding_backup_picker_title">Відновити резервну копію Metrolist</string>
@@ -456,7 +456,7 @@
     <string name="settings_appearance_overview">Тема, шрифти й оформлення плеєра</string>
     <string name="settings_android_auto_overview">Списки в автомобілі та список для швидкого додавання</string>
     <string name="settings_about_overview">Учасники проєкту, посилання спільноти й ліцензії</string>
-    <string name="settings_supported_links_overview">Виберіть, які посилання YouTube відкривати в Metrolist</string>
+    <string name="settings_supported_links_overview">Виберіть, які посилання YouTube відкривати в Valmax Music</string>
     <string name="settings_equalizer_overview">Готові налаштування звуку, смуги частот і профілі</string>
     <string name="settings_fonts_overview">Вибір та імпорт шрифтів</string>
     <string name="settings_artwork_overview">Анімовані обкладинки, джерела зображень і якість відео</string>
@@ -472,7 +472,7 @@
     <string name="settings_listen_together_overview">Сервер, запити на вхід і пропозиції пісень</string>
     <string name="settings_device_connect_overview">Пристрої поблизу, сполучення й віддалене відтворення</string>
     <string name="settings_release_overview">Відомості про версію й варіанти встановлення</string>
-    <string name="settings_notification_access_summary">Виберіть, які сповіщення Android дозволяє для Metrolist</string>
+    <string name="settings_notification_access_summary">Виберіть, які сповіщення Android дозволяє для Valmax Music</string>
     <string name="settings_crash_reports_summary">Читайте збережені звіти про збої та діліться ними</string>
     <string name="settings_content_language_summary">Мова пошуку й рекомендацій YouTube Music</string>
     <string name="settings_content_country_summary">Регіон чартів і рекомендацій YouTube Music</string>
@@ -492,7 +492,7 @@
     <string name="settings_canvas_playback_summary">Відтворювати короткі фрагменти або повний кліп позаду плеєра</string>
     <string name="settings_normalization_summary">Вирівнювати гучність пісень, щоб уникнути різких перепадів</string>
     <string name="settings_loudness_target_summary">Задайте цільову гучність, коли нормалізацію звуку ввімкнено</string>
-    <string name="settings_stop_on_close_summary">Зупиняти відтворення після вилучення Metrolist з недавніх застосунків</string>
+    <string name="settings_stop_on_close_summary">Зупиняти відтворення після вилучення Valmax Music з недавніх застосунків</string>
     <string name="settings_screen_awake_summary">Виберіть, чи плеєр або текст пісні утримуватиме екран увімкненим</string>
     <string name="settings_translation_mode_summary">Перекладати слова або записувати їхню вимову цільовою системою письма</string>
     <string name="settings_translation_provider_summary">Виберіть сервіс для перекладу текстів</string>
@@ -511,7 +511,7 @@
     <string name="settings_reset_download_folder_summary">Використовувати типову теку для завантажених пісень</string>
     <string name="settings_diagnostic_logs_summary">Читайте й копіюйте журнал діагностики застосунку</string>
     <string name="settings_log_directory_summary">Переглядайте збережені журнали у файловому менеджері</string>
-    <string name="settings_check_releases_summary">Перевірте наявність новішої версії Metrolist на GitHub</string>
+    <string name="settings_check_releases_summary">Перевірте наявність новішої версії Valmax Music на GitHub</string>
     <string name="settings_share_apk_summary">Поділитися пакетом установленого застосунку як файлом</string>
     <string name="settings_system_font_summary">Використовувати шрифт операційної системи</string>
     <string name="settings_thumbnail_shape_summary">Виберіть форму обкладинок у розгорнутому плеєрі</string>
@@ -556,4 +556,5 @@
     <string name="loudness_value">%1$s дБ</string>
     <string name="lyrics_song_artist">Автор пісні</string>
     <string name="recap">Підсумок</string>
+    <string name="side_menu_welcome">Ласкаво просимо до Valmax Music</string>
 </resources>

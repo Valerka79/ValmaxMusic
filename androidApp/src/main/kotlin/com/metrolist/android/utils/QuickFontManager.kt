@@ -38,6 +38,7 @@ object QuickFontManager {
     const val ROBOTO_ID = "roboto"
     const val COMIC_NEUE_ID = "comic_neue"
     const val ATKINSON_HYPERLEGIBLE_NEXT_ID = "atkinson_hyperlegible_next"
+    const val COMIC_TRUE_MONO_ID = "comic_true_mono"
     const val SYSTEM_ID = "SYSTEM"
     const val CUSTOM_ID = "CUSTOM"
 
