@@ -191,7 +191,6 @@ java {
     }
 }
 
-val sentryAuthToken = providers.environmentVariable("SENTRY_AUTH_TOKEN").filter(String::isNotBlank)
 val appVersion = providers.gradleProperty("appVersion").get()
 val bundledLanguageTags =
     rootProject
@@ -216,12 +215,12 @@ val bundledLanguageTags =
         .also { require(it.isNotEmpty()) { "No bundled language resources were found" } }
 
 sentry {
-    includeProguardMapping.set(true)
-    includeSourceContext.set(sentryAuthToken.isPresent)
-    autoUploadSourceContext.set(sentryAuthToken.isPresent)
-    autoUploadProguardMapping.set(sentryAuthToken.isPresent)
-    uploadNativeSymbols.set(sentryAuthToken.isPresent)
-    autoUploadNativeSymbols.set(sentryAuthToken.isPresent)
+    includeProguardMapping.set(false)
+    includeSourceContext.set(false)
+    autoUploadSourceContext.set(false)
+    autoUploadProguardMapping.set(false)
+    uploadNativeSymbols.set(false)
+    autoUploadNativeSymbols.set(false)
     additionalSourceDirsForSourceContext.set(
         setOf(
             rootProject.file("shared/src/commonMain/kotlin").absolutePath,
@@ -235,7 +234,6 @@ sentry {
     tracingInstrumentation.enabled.set(false)
     org.set("metrolistgroup")
     projectName.set("metrolist-kmp")
-    authToken.set(sentryAuthToken)
 }
 
 android {
@@ -252,7 +250,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.metrolist.music"
+        applicationId = "top.valmax.music"
         minSdk = 24
         targetSdk = 37
         versionCode = 155
@@ -294,7 +292,7 @@ android {
             isShrinkResources = true
             ndk.debugSymbolLevel = "FULL"
             optimization.keepRules { ignoreFrom("com.materialkolor:material-kolor-android:5.0.1") }
-            manifestPlaceholders["appLabel"] = "Metrolist"
+            manifestPlaceholders["appLabel"] = "Valmax Music"
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -317,7 +315,7 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
-            manifestPlaceholders["appLabel"] = "Metrolist KMP Debug"
+            manifestPlaceholders["appLabel"] = "Valmax Music Debug"
         }
     }
 

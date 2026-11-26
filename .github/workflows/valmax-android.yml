@@ -21,7 +21,7 @@ jobs:
       - name: Prepare Java and Gradle
         uses: ./.github/actions/prepare-ci-gradle
         with:
-          cache-scope: valmax-android-debug
+          cache-scope: valmax-android-release
           persist-configuration-cache: 'false'
 
       - name: Set up Android SDK
@@ -41,7 +41,7 @@ jobs:
 
       - name: Build APK
         run: |
-          ./gradlew :androidApp:assembleDebug \
+          ./gradlew :androidApp:assembleRelease \
             --no-daemon \
             --no-configuration-cache \
             --max-workers=2 \
@@ -52,7 +52,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Valmax-Music-Test
+          name: Valmax-Music-Release
           path: androidApp/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 7
