@@ -1,0 +1,58 @@
+name: Valmax Music Android
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Prepare Java and Gradle
+        uses: ./.github/actions/prepare-ci-gradle
+        with:
+          cache-scope: valmax-android-debug
+          persist-configuration-cache: 'false'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: platform-tools
+
+      - name: Install Android tools
+        run: |
+          df -h /
+          sdkmanager --install \
+            "platforms;android-37.1" \
+            "build-tools;36.0.0" \
+            "ndk;30.0.16248370" \
+            "cmake;4.1.2"
+          df -h /
+
+      - name: Build APK
+        run: |
+          ./gradlew :androidApp:assembleDebug \
+            --no-daemon \
+            --no-configuration-cache \
+            --max-workers=2 \
+            --console=plain \
+            --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Valmax-Music-Test
+          path: androidApp/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 7
