@@ -22,8 +22,6 @@ import com.metrolist.shared.network.sharedOkHttpClient
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.update.NIGHTLY_TAG
 import com.metrolist.shared.update.ReleaseVersion
-import com.metrolist.shared.update.checkNightly
-import com.metrolist.shared.update.followsNightlyUpdates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -215,7 +213,7 @@ object AppUpdateManager {
                         }
                     val publicReleases =
                         allReleases
-                            .filter { release -> !release.draft && ReleaseVersion.parse(release.tagName) != null }
+                            .filter { release -> release.isPublishedStable && !release.isNightly }
                             .sortedWith { left, right -> compareVersions(right.version, left.version) }
                     mutableReleases.value = publicReleases
                     if (!crashRecovery) Settings.shared.cachedUpdateReleasesJson = json.encodeToString(publicReleases)
@@ -223,12 +221,8 @@ object AppUpdateManager {
                     if (!crashRecovery) Settings.shared.lastUpdateCheckTimestamp = now
                     val update =
                         publicReleases.firstOrNull { release ->
-                            (crashRecovery || release.isPublishedStable) &&
+                            release.isPublishedStable &&
                                 compareVersions(release.version, currentVersion) > 0
-                        } ?: allReleases.firstOrNull(GitHubRelease::isNightly)?.takeIf { nightly ->
-                            // A crash offers the nightly even on the stable channel, since it may already carry the fix.
-                            (crashRecovery || followsNightlyUpdates(Settings.shared.updateChannel, currentVersion)) &&
-                                isNewNightly(nightly, confirm = !crashRecovery)
                         }
                     if (!crashRecovery) Settings.shared.cachedAvailableUpdateJson = update?.let { json.encodeToString(it) }.orEmpty()
                     mutableState.value = if (update == null) AppUpdateState.UpToDate(now) else AppUpdateState.Available(update)
@@ -263,8 +257,8 @@ object AppUpdateManager {
                 check(asset.size in 1..MAX_APK_BYTES) { "Invalid update size" }
                 val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
                 updateDir.listFiles()?.forEach(File::delete)
-                val partial = File(updateDir, "Metrolist-${release.version}.apk.part")
-                val output = File(updateDir, "Metrolist-${release.version}.apk")
+                val partial = File(updateDir, "ValmaxMusic-${release.version}.apk.part")
+                val output = File(updateDir, "ValmaxMusic-${release.version}.apk")
                 val request =
                     Request
                         .Builder()
@@ -406,25 +400,15 @@ object AppUpdateManager {
         runCatching { json.decodeFromString<GitHubRelease>(Settings.shared.cachedAvailableUpdateJson) }
             .getOrNull()
             ?.takeIf {
-                if (it.isNightly) {
-                    followsNightlyUpdates(Settings.shared.updateChannel, currentVersion) && isNewNightly(it, confirm = true)
-                } else {
-                    it.isPublishedStable && compareVersions(it.version, currentVersion) > 0
-                }
+                it.isPublishedStable &&
+                    !it.isNightly &&
+                    compareVersions(it.version, currentVersion) > 0
             }
-
-    private fun isNewNightly(
-        release: GitHubRelease,
-        confirm: Boolean,
-    ): Boolean {
-        val result = checkNightly(currentVersion, release.targetCommit, release.apk?.digest, Settings.shared.installedNightlyDigest)
-        if (confirm) Settings.shared.installedNightlyDigest = result.installedDigest
-        return result.available
-    }
 
     private fun cachedReleases(): List<GitHubRelease> =
         runCatching { json.decodeFromString<List<GitHubRelease>>(Settings.shared.cachedUpdateReleasesJson) }
             .getOrDefault(emptyList())
+            .filter { it.isPublishedStable && !it.isNightly }
 
     fun releaseForInstalledVersion(): GitHubRelease? =
         mutableReleases.value.firstOrNull { it.version == BuildConfig.VERSION_NAME.removePrefix("v") }
@@ -548,12 +532,11 @@ object AppUpdateManager {
 }
 
 private const val CHECK_INTERVAL_MILLIS = 60 * 60 * 1_000L
-private const val CACHE_SOURCE = "github-releases-valmax-v1"
+private const val CACHE_SOURCE = "github-releases-valmax-v2"
 private val PREFERRED_APK_NAMES =
     listOf(
         "ValmaxMusic.apk",
         "ValmaxMusic-Android-release.apk",
         "androidApp-release.apk",
-        "nightly-ValmaxMusic-Android-release.apk",
     )
 private val BLOCKED_APK_MARKERS = listOf("debug", "unsigned", "unaligned", "test", "benchmark")

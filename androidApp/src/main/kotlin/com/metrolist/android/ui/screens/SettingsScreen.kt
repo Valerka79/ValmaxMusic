@@ -216,7 +216,7 @@ fun SettingsScreen(
         listOf(
             SettingsHostAction(
                 id = "comicTrueMono",
-                title = "Comic True Mono",
+                title = "Valmax Mono",
                 description = stringResource(
                     if (activeFontId() == QuickFontManager.COMIC_TRUE_MONO_ID)
                         Res.string.app_font_active

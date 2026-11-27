@@ -1,0 +1,3 @@
+Valmax Mono is a modified version of Comic True Mono.
+Modification: Cyrillic U+0456 uses the Latin U+0069 glyph.
+Original copyright and SIL OFL license are retained.
