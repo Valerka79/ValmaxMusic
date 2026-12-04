@@ -67,7 +67,9 @@ class MetrolistWidgetManager(
         val manager = AppWidgetManager.getInstance(context)
         val music = manager.getAppWidgetIds(ComponentName(context, MusicWidgetReceiver::class.java))
         val playlists = manager.getAppWidgetIds(ComponentName(context, PlaylistWidgetReceiver::class.java))
-        progressDemand.value = music.any { id ->
+        progressDemand.value =
+            ValmaxMiniViews.hasWidgets(context, manager) ||
+            music.any { id ->
             val options = manager.getAppWidgetOptions(id)
             val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             val width =
@@ -108,6 +110,11 @@ class MetrolistWidgetManager(
             manager.updateAppWidget(id, snapshot.create(level))
             progressLevels[id] = level
         }
+        ValmaxMiniViews.update(
+            context, manager,
+            lastWidgetState.isPlaying,
+            duration, position,
+        )
         playlistWidgetManager.updateProgress(duration, position)
         refreshProgressDemand()
     }
@@ -181,11 +188,27 @@ class MetrolistWidgetManager(
                 }
             }
 
+            ValmaxMiniViews.update(
+                context, appWidgetManager,
+                isPlaying, duration, currentPosition,
+            )
+
             playlistWidgetManager.updateWidgets(title, artist, artworkUri, isPlaying, isLiked, duration, currentPosition)
             publishedPlayback = songId to playbackInstanceId
             refreshProgressDemand()
         }
     }
+
+    suspend fun updateIdleValmaxMiniWidgets() =
+        updateMutex.withLock {
+            withContext(Dispatchers.IO) {
+                ValmaxMiniViews.update(
+                    context,
+                    AppWidgetManager.getInstance(context),
+                    false, 0, 0,
+                )
+            }
+        }
 
     suspend fun updateIdleMusicWidgets(appWidgetIds: IntArray) =
         updateMutex.withLock {

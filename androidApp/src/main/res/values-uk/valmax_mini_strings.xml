@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="valmax_mini_bt">Музика БТ</string>
+    <string name="valmax_mini_speaker">Музика Динамік</string>
+    <string name="valmax_mini_no_headset">Гарнітура не підключена</string>
+    <string name="valmax_mini_volume_error">Не вдалося встановити гучність музики</string>
+    <string name="valmax_mini_dialog_title">Налаштування віджетів</string>
+    <string name="valmax_mini_headsets">Вибір Bluetooth-гарнітур</string>
+    <string name="valmax_mini_permission_desc">Потрібен дозвіл на доступ до Bluetooth.</string>
+    <string name="valmax_mini_permission">Надати дозвіл</string>
+    <string name="valmax_mini_no_devices">Немає спарених Bluetooth-пристроїв</string>
+    <string name="valmax_mini_save">Зберегти</string>
+    <string name="valmax_mini_ring_color">Колір кільця прогресу</string>
+</resources>

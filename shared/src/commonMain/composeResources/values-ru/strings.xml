@@ -2673,4 +2673,6 @@
     <string name="valmax_boot_autostart">Автозапуск после перезагрузки</string>
     <string name="valmax_boot_autostart_desc">Запускать службу Valmax Music после загрузки Android без воспроизведения музыки.</string>
     <string name="valmax_boot_autostart_unsupported">Автозапуск музыкальной службы ограничен в Android 15 и более новых версиях.</string>
+    <string name="valmax_mini_settings">Виджеты Valmax Music</string>
+    <string name="valmax_mini_settings_desc">Bluetooth-устройства, громкость и оформление виджетов</string>
 </resources>

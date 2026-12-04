@@ -137,6 +137,8 @@ data class SharedSettingsHost(
     val bootAutostartEnabled: Boolean = false,
     val bootAutostartSupported: Boolean = false,
     val onBootAutostartChanged: (Boolean) -> Unit = {},
+    val onOpenMiniWidgetSettings: (() -> Unit)? = null,
+
 )
 
 enum class SettingsControl {

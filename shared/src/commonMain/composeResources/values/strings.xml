@@ -5532,4 +5532,6 @@
     <string name="valmax_boot_autostart">Start after reboot</string>
     <string name="valmax_boot_autostart_desc">Start Valmax Music after Android boots without playing music.</string>
     <string name="valmax_boot_autostart_unsupported">Automatic playback service startup is restricted on Android 15 and newer.</string>
+    <string name="valmax_mini_settings">Valmax Music widgets</string>
+    <string name="valmax_mini_settings_desc">Bluetooth devices, volume and widget appearance</string>
 </resources>

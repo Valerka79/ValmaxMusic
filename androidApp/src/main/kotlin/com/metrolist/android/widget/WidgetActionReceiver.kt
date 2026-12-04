@@ -32,6 +32,8 @@ class WidgetActionReceiver : BroadcastReceiver() {
     ) {
         val serviceAction =
             when (intent.action) {
+                ValmaxMiniViews.ACTION_BT,
+                ValmaxMiniViews.ACTION_SPEAKER,
                 MusicWidgetReceiver.ACTION_PLAY_PAUSE,
                 MusicWidgetReceiver.ACTION_LIKE,
                 MusicWidgetReceiver.ACTION_NEXT,
@@ -62,6 +64,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
                     } else {
                         val widgets = AppWidgetManager.getInstance(context)
                         val manager = GlobalContext.get().get<MetrolistWidgetManager>()
+                        manager.updateIdleValmaxMiniWidgets()
                         manager.updateIdleMusicWidgets(widgets.getAppWidgetIds(ComponentName(context, MusicWidgetReceiver::class.java)))
                         manager.updateIdleTurntableWidgets(
                             widgets.getAppWidgetIds(ComponentName(context, TurntableWidgetReceiver::class.java)),
@@ -71,6 +74,20 @@ class WidgetActionReceiver : BroadcastReceiver() {
                 }
                 val connection = GlobalContext.get().get<PlayerConnection>()
                 when (serviceAction) {
+                    ValmaxMiniViews.ACTION_BT,
+                    ValmaxMiniViews.ACTION_SPEAKER,
+                    -> {
+                        val mode =
+                            if (serviceAction == ValmaxMiniViews.ACTION_BT)
+                                ValmaxMiniMode.BT
+                            else
+                                ValmaxMiniMode.SPEAKER
+
+                        connection.togglePlayPauseFromWidget {
+                            ValmaxMiniPlayback.beforePlay(app, mode)
+                        }
+                    }
+
                     MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
                         connection.togglePlayPauseFromWidget()
                     }

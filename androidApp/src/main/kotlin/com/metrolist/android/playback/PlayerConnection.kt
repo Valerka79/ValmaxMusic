@@ -932,9 +932,11 @@ class PlayerConnection(
 
     private val widgetPlaybackMutex = Mutex()
 
-    suspend fun togglePlayPauseFromWidget() {
+    suspend fun togglePlayPauseFromWidget(
+        beforePlay: () -> Boolean = { true },
+    ) {
         if (!_isConnected.value) {
-            togglePlayPause()
+            togglePlayPauseWithGuard(beforePlay)
             return
         }
         widgetPlaybackMutex.withLock {
@@ -962,13 +964,22 @@ class PlayerConnection(
                             )
                         )
                 },
-                command = ::togglePlayPause,
+                command = { togglePlayPauseWithGuard(beforePlay) },
             )
         }
     }
 
     override fun togglePlayPause() {
-        if (deferUntilConnected { togglePlayPause() }) return
+        togglePlayPauseWithGuard { true }
+    }
+
+    private fun togglePlayPauseWithGuard(
+        beforePlay: () -> Boolean,
+    ) {
+        if (deferUntilConnected {
+                togglePlayPauseWithGuard(beforePlay)
+            }
+        ) return
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         val action =
             if (_castState.value.takeIf { it.isConnected }?.isPlaying
@@ -978,6 +989,7 @@ class PlayerConnection(
             } else {
                 DcPlaybackAction.PLAY
             }
+        if (action == DcPlaybackAction.PLAY && !beforePlay()) return
         if (AndroidDeviceConnect.intercept(DcPlaybackCommand(action), expectedQueue = _queueSnapshot.value)) return
         val service = musicService ?: return
         if (_castState.value.isConnected) {

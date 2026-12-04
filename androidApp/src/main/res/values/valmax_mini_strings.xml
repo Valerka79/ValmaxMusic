@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="valmax_mini_bt">Music BT</string>
+    <string name="valmax_mini_speaker">Music Speaker</string>
+    <string name="valmax_mini_no_headset">Headset not connected</string>
+    <string name="valmax_mini_volume_error">Could not set music volume</string>
+    <string name="valmax_mini_dialog_title">Widget settings</string>
+    <string name="valmax_mini_headsets">Select Bluetooth headsets</string>
+    <string name="valmax_mini_permission_desc">Bluetooth permission is required.</string>
+    <string name="valmax_mini_permission">Grant permission</string>
+    <string name="valmax_mini_no_devices">No paired Bluetooth devices</string>
+    <string name="valmax_mini_save">Save</string>
+    <string name="valmax_mini_ring_color">Progress ring color</string>
+</resources>

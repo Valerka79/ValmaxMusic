@@ -131,6 +131,16 @@ fun SettingsScreen(
     var currentPage by remember { mutableStateOf<SettingsPageId?>(null) }
     val formatFileSize = rememberFileSizeFormatter()
     val context = LocalContext.current
+    var showMiniWidgetSettings by remember {
+        mutableStateOf(false)
+    }
+
+    if (showMiniWidgetSettings) {
+        com.metrolist.android.widget.ValmaxMiniSettingsDialog(
+            onDismiss = { showMiniWidgetSettings = false }
+        )
+    }
+
     var bootAutostartEnabled by remember {
         mutableStateOf(
             com.metrolist.android.playback.ValmaxBootPreferences.isEnabled(context)
@@ -390,6 +400,10 @@ fun SettingsScreen(
                 SharedSettingsHost(
                     platform = SettingsPlatform.ANDROID,
                     bootAutostartEnabled = bootAutostartEnabled,
+                    onOpenMiniWidgetSettings = {
+                        showMiniWidgetSettings = true
+                    },
+
                     bootAutostartSupported = Build.VERSION.SDK_INT < 35,
                     onBootAutostartChanged = { enabled ->
                         com.metrolist.android.playback.ValmaxBootPreferences

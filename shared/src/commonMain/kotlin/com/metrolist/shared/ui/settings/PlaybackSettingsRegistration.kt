@@ -347,6 +347,14 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
         if (host.platform != SettingsPlatform.DESKTOP) {
             group("device", stringResource(Res.string.appearance_misc)) {
                 if (host.platform == SettingsPlatform.ANDROID) {
+                    host.onOpenMiniWidgetSettings?.let { open ->
+                        action(
+                            id = "valmaxMiniWidgetSettings",
+                            title = stringResource(Res.string.valmax_mini_settings),
+                            description = stringResource(Res.string.valmax_mini_settings_desc),
+                            onClick = open,
+                        )
+                    }
                     switch(
                         id = "valmaxBootAutostart",
                         title = stringResource(Res.string.valmax_boot_autostart),

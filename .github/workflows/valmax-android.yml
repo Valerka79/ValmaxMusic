@@ -42,6 +42,7 @@ jobs:
       - name: Test boot preparation
         run: |
           ./gradlew :androidApp:testDebugUnitTest \
+            --tests '*ValmaxMiniWidgetTest' \
             --tests '*BootPrepareTest' \
             --tests '*MusicServiceStartupTeardownTest' \
             --tests '*MusicServiceTaskRemovalTest' \
