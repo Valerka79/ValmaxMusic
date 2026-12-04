@@ -2179,6 +2179,13 @@ class MusicService :
         flags: Int,
         startId: Int,
     ): Int {
+        val bootPrepare = isAuthorizedBootPrepare(intent)
+
+        if (intent?.action == ACTION_BOOT_PREPARE && !bootPrepare) {
+            android.util.Log.w("ValmaxBoot", "Unauthorized boot command")
+            return START_NOT_STICKY
+        }
+
         val foregroundStart = requiresPlaybackForegroundStart(intent)
         if (foregroundStart) {
             try {
@@ -2208,6 +2215,17 @@ class MusicService :
                 }
         }
         super.onStartCommand(intent, flags, startId)
+
+        if (bootPrepare) {
+            serviceScope.launch {
+                awaitPlaybackRestore()
+                android.util.Log.i(
+                    "ValmaxBoot",
+                    "Preparation completed; wantsPlayback=" + player.wantsPlayback,
+                )
+            }
+        }
+
         if (intent?.action == MusicWidgetReceiver.ACTION_UPDATE_WIDGET) updateWidgetsNow()
         if (intent?.action == ACTION_REFRESH_AUTOMOTIVE_LIBRARY) {
             mediaSession?.let { session ->

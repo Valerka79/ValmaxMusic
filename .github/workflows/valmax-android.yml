@@ -39,6 +39,19 @@ jobs:
             "cmake;4.1.2"
           df -h /
 
+      - name: Test boot preparation
+        run: |
+          ./gradlew :androidApp:testDebugUnitTest \
+            --tests '*BootPrepareTest' \
+            --tests '*MusicServiceStartupTeardownTest' \
+            --tests '*MusicServiceTaskRemovalTest' \
+            --no-daemon \
+            --no-configuration-cache \
+            --max-workers=2 \
+            --console=plain \
+            --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g"
+
       - name: Build APK
         run: |
           ./gradlew :androidApp:assembleRelease \

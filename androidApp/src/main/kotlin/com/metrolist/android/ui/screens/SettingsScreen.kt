@@ -131,6 +131,12 @@ fun SettingsScreen(
     var currentPage by remember { mutableStateOf<SettingsPageId?>(null) }
     val formatFileSize = rememberFileSizeFormatter()
     val context = LocalContext.current
+    var bootAutostartEnabled by remember {
+        mutableStateOf(
+            com.metrolist.android.playback.ValmaxBootPreferences.isEnabled(context)
+        )
+    }
+
     val uriHandler = LocalUriHandler.current
     val playerConnection = LocalPlayerConnection.current
     val audioCacheManager: AudioCacheManager = koinInject()
@@ -383,6 +389,14 @@ fun SettingsScreen(
             host =
                 SharedSettingsHost(
                     platform = SettingsPlatform.ANDROID,
+                    bootAutostartEnabled = bootAutostartEnabled,
+                    bootAutostartSupported = Build.VERSION.SDK_INT < 35,
+                    onBootAutostartChanged = { enabled ->
+                        com.metrolist.android.playback.ValmaxBootPreferences
+                            .setEnabled(context, enabled)
+                        bootAutostartEnabled = enabled
+                    },
+
                     lyricsPreview = { modifier ->
                         val viewModel: PlayerViewModel = koinInject()
                         val castState = playerConnection?.castState?.collectAsState()?.value

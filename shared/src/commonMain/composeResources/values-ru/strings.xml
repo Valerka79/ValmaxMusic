@@ -2670,4 +2670,7 @@
     <string name="desktop_tray_toggle_on_click_desc_mac">Щелчок правой кнопкой мыши по значку в трее откроет или скроет окно Metrolist</string>
     <string name="desktop_omarchy_unsupported">Metrolist не работает на Omarchy. Используйте другой дистрибутив Linux, Windows 10 и выше или macOS.</string>
     <string name="learn_more">Узнать больше</string>
+    <string name="valmax_boot_autostart">Автозапуск после перезагрузки</string>
+    <string name="valmax_boot_autostart_desc">Запускать службу Valmax Music после загрузки Android без воспроизведения музыки.</string>
+    <string name="valmax_boot_autostart_unsupported">Автозапуск музыкальной службы ограничен в Android 15 и более новых версиях.</string>
 </resources>

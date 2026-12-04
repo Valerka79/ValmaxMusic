@@ -5529,4 +5529,7 @@
     <string name="ai_setup_privacy_settings">Open privacy settings</string>
     <string name="ai_setup_sign_in_again">Sign in again</string>
     <string name="ai_setup_key_limits">Review key limits</string>
+    <string name="valmax_boot_autostart">Start after reboot</string>
+    <string name="valmax_boot_autostart_desc">Start Valmax Music after Android boots without playing music.</string>
+    <string name="valmax_boot_autostart_unsupported">Automatic playback service startup is restricted on Android 15 and newer.</string>
 </resources>

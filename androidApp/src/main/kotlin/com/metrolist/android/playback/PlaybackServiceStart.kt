@@ -15,8 +15,23 @@ import com.metrolist.android.R
 
 internal const val PLAYBACK_NOTIFICATION_CHANNEL_ID = "playback"
 
+internal const val ACTION_BOOT_PREPARE = "top.valmax.music.action.BOOT_PREPARE"
+
+internal const val EXTRA_BOOT_TOKEN = "valmax_boot_token"
+
+internal val BOOT_PREPARE_TOKEN = java.util.UUID.randomUUID().toString()
+
+internal fun isAuthorizedBootPrepare(intent: Intent?): Boolean =
+    intent != null &&
+        intent.action == ACTION_BOOT_PREPARE &&
+        intent.getStringExtra(EXTRA_BOOT_TOKEN) == BOOT_PREPARE_TOKEN
+
 internal fun requiresPlaybackForegroundStart(intent: Intent?): Boolean =
-    intent != null && (intent.action == Intent.ACTION_MEDIA_BUTTON || intent.action == null)
+    intent != null && (
+        intent.action == Intent.ACTION_MEDIA_BUTTON ||
+            isAuthorizedBootPrepare(intent) ||
+            intent.action == null
+    )
 
 internal fun shouldReconcilePlaybackServiceStart(
     intent: Intent?,

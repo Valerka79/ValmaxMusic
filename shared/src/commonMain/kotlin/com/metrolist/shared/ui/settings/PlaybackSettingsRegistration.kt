@@ -348,6 +348,20 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             group("device", stringResource(Res.string.appearance_misc)) {
                 if (host.platform == SettingsPlatform.ANDROID) {
                     switch(
+                        id = "valmaxBootAutostart",
+                        title = stringResource(Res.string.valmax_boot_autostart),
+                        description = stringResource(
+                            if (host.bootAutostartSupported)
+                                Res.string.valmax_boot_autostart_desc
+                            else
+                                Res.string.valmax_boot_autostart_unsupported
+                        ),
+                        checked = host.bootAutostartEnabled,
+                        enabled = host.bootAutostartSupported,
+                    ) {
+                        host.onBootAutostartChanged(it)
+                    }
+                    switch(
                         "stopOnTaskClear",
                         stringResource(Res.string.stop_music_on_task_clear),
                         checked = settings.stopMusicOnTaskClear,

@@ -2691,4 +2691,7 @@
         <item quantity="many">Видалити %1$d пісень з пристрою?</item>
         <item quantity="other">Видалити %1$d пісень з пристрою?</item>
     </plurals>
+    <string name="valmax_boot_autostart">Автозапуск після перезавантаження</string>
+    <string name="valmax_boot_autostart_desc">Запускати службу Valmax Music після завантаження Android без відтворення музики.</string>
+    <string name="valmax_boot_autostart_unsupported">Автозапуск музичної служби обмежено в Android 15 та новіших версіях.</string>
 </resources>

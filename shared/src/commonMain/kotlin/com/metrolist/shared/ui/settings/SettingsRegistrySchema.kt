@@ -101,6 +101,7 @@ data class SettingsHostAction(
 
 data class SharedSettingsHost(
     val platform: SettingsPlatform,
+
     val onClose: () -> Unit,
     val onOpenArtist: (String) -> Unit = {},
     val title: String? = null,
@@ -133,6 +134,9 @@ data class SharedSettingsHost(
     val customPageIcons: Map<SettingsPageId, @Composable (Color) -> Unit> = emptyMap(),
     val pageContent: @Composable (SettingsPageId, onBack: () -> Unit, onNavigate: (SettingsPageId) -> Unit) -> Unit = { _, _, _ -> },
     val rememberMetroEqProfilePicker: (@Composable (onPicked: (fileName: String, content: String) -> Unit) -> () -> Unit)? = null,
+    val bootAutostartEnabled: Boolean = false,
+    val bootAutostartSupported: Boolean = false,
+    val onBootAutostartChanged: (Boolean) -> Unit = {},
 )
 
 enum class SettingsControl {
