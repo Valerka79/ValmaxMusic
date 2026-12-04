@@ -5534,4 +5534,15 @@
     <string name="valmax_boot_autostart_unsupported">Automatic playback service startup is restricted on Android 15 and newer.</string>
     <string name="valmax_mini_settings">Valmax Music widgets</string>
     <string name="valmax_mini_settings_desc">Bluetooth devices, volume and widget appearance</string>
+    <string name="valmax_mini_bt">Music BT</string>
+    <string name="valmax_mini_speaker">Music Speaker</string>
+    <string name="valmax_mini_no_headset">Headset not connected</string>
+    <string name="valmax_mini_volume_error">Could not set music volume</string>
+    <string name="valmax_mini_dialog_title">Widget settings</string>
+    <string name="valmax_mini_headsets">Select Bluetooth headsets</string>
+    <string name="valmax_mini_permission_desc">Bluetooth permission is required.</string>
+    <string name="valmax_mini_permission">Grant permission</string>
+    <string name="valmax_mini_no_devices">No paired Bluetooth devices</string>
+    <string name="valmax_mini_save">Save</string>
+    <string name="valmax_mini_ring_color">Progress ring color</string>
 </resources>
