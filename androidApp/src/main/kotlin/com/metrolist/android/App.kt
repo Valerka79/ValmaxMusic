@@ -53,9 +53,6 @@ import com.metrolist.shared.api.lastfm.LastFmGalleryBrowser
 import com.metrolist.shared.auth.AuthManager
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.checkAndroidDatabaseVersion
-import com.metrolist.shared.discord.DiscordRpcManager
-import com.metrolist.shared.discord.DiscordTokenStore
-import com.metrolist.shared.discord.observeDiscordInitialization
 import com.metrolist.shared.equalizer.EqualizerProfiles
 import com.metrolist.shared.listentogether.network.isAllowedListenTogetherServerUrl
 import com.metrolist.shared.settings.BlockedContent
@@ -249,12 +246,6 @@ class App :
         }
         Timber.tag(TAG).d("Koin init complete elapsed=%dms", SystemClock.elapsedRealtime() - koinStart)
 
-        get<CoroutineScope>().launch(Dispatchers.Main.immediate) {
-            observeDiscordInitialization {
-                DiscordTokenStore.init(this@App)
-                DiscordRpcManager.init(GlobalYouTube.client)
-            }
-        }
 
         get<CoroutineScope>().launch {
             IconUtils.syncWithPreference(this@App)

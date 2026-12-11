@@ -2661,7 +2661,6 @@ fun getEntryProvider(
             SettingsIntegrationsScreen(
                 onNavigateBack = { navigator.goBack() },
                 onNavigateToListenTogether = { navigator.navigate(Screen.ListenTogetherSettings) },
-                initialPage = SettingsPageId.DISCORD,
             )
         }
 

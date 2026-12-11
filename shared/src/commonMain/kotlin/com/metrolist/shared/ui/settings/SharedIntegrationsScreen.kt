@@ -138,15 +138,18 @@ fun SharedIntegrationsScreen(
     host: SharedIntegrationsHost,
     modifier: Modifier = Modifier,
 ) {
-    DisposableEffect(host.platform, Settings.shared.enableDiscordIntegration) {
-        discordSettingsVisible = Settings.shared.enableDiscordIntegration
-        onDispose { discordSettingsVisible = false }
+    val discordSupported = host.platform != SettingsPlatform.ANDROID
+    if (discordSupported) {
+        DisposableEffect(host.platform, Settings.shared.enableDiscordIntegration) {
+            discordSettingsVisible = Settings.shared.enableDiscordIntegration
+            onDispose { discordSettingsVisible = false }
+        }
     }
     val scope = rememberCoroutineScope()
-    val accessToken by DiscordRpcManager.accessTokenFlow.collectAsState()
-    val connectionStatus by DiscordRpcManager.connectionStatus.collectAsState()
-    val currentUser by DiscordRpcManager.currentUser.collectAsState()
-    val discordError by DiscordRpcManager.lastError.collectAsState()
+    val accessToken = if (discordSupported) DiscordRpcManager.accessTokenFlow.collectAsState().value else null
+    val connectionStatus = if (discordSupported) DiscordRpcManager.connectionStatus.collectAsState().value else DiscordRpcManager.Status.Disconnected
+    val currentUser = if (discordSupported) DiscordRpcManager.currentUser.collectAsState().value else null
+    val discordError = if (discordSupported) DiscordRpcManager.lastError.collectAsState().value else null
     var accountRevision by remember { mutableIntStateOf(0) }
     var loginProvider by remember { mutableStateOf<ScrobbleLoginProvider?>(null) }
 
@@ -180,7 +183,10 @@ fun SharedIntegrationsScreen(
             onClose = host.onClose,
             title = stringResource(Res.string.integrations),
             bottomContentPadding = host.bottomContentPadding,
-            initialPage = host.initialPage?.takeUnless { it == SettingsPageId.LISTEN_TOGETHER },
+            initialPage = host.initialPage?.takeUnless {
+                it == SettingsPageId.LISTEN_TOGETHER ||
+                    (host.platform == SettingsPlatform.ANDROID && it == SettingsPageId.DISCORD)
+            },
             singlePane = true,
             externalPages = setOf(SettingsPageId.LISTEN_TOGETHER),
             onOpenPage = { page ->
@@ -280,236 +286,238 @@ private fun buildIntegrationsRegistry(
         host.onDiscordSettingsChanged()
     }
 
-    builder.page(
-        id = SettingsPageId.DISCORD,
-        title = stringResource(Res.string.brand_discord),
-        subtitle =
-            settingsPageSubtitle(
-                stringResource(Res.string.settings_discord_overview),
-                integrationStatus(
-                    settings.enableDiscordIntegration,
-                    account =
-                        discordUsername.takeIf {
-                            discordLoggedIn
-                        },
-                    requiresAccount = true,
+    if (host.platform != SettingsPlatform.ANDROID) {
+        builder.page(
+            id = SettingsPageId.DISCORD,
+            title = stringResource(Res.string.brand_discord),
+            subtitle =
+                settingsPageSubtitle(
+                    stringResource(Res.string.settings_discord_overview),
+                    integrationStatus(
+                        settings.enableDiscordIntegration,
+                        account =
+                            discordUsername.takeIf {
+                                discordLoggedIn
+                            },
+                        requiresAccount = true,
+                    ),
                 ),
-            ),
-        icon = MetrolistIconsBrand.Discord,
-        tone = SettingsTone.ORANGE,
-    ) {
-        group("discordMaster", "") {
-            mainSwitch(
-                id = "discordEnabled",
-                title = stringResource(Res.string.discord_enable_rich_presence),
-                checked = settings.enableDiscordIntegration,
-                description = stringResource(Res.string.discord_integration_description),
-            ) {
-                settings.enableDiscordIntegration = it
-                notifyDiscordChanged()
-            }
-        }
-        group("discordAccount", stringResource(Res.string.account), enabled = settings.enableDiscordIntegration) {
-            if (discordError != null) {
-                custom("discordError", stringResource(Res.string.error_title)) {
-                    DiscordErrorPanel(discordError, host, enabled = settings.enableDiscordIntegration)
-                }
-            }
-            if (discordLoggedIn) {
-                action(
-                    id = "discordLogout",
-                    title = discordUsername.ifBlank { stringResource(Res.string.discord_logged_in) },
-                    description = discordStatus,
-                    valueLabel = stringResource(Res.string.discord_logout),
-                    confirmationMessage = stringResource(Res.string.account_logout_confirm),
-                ) {
-                    DiscordRpcManager.logout()
-                    settings.discordUsername = ""
-                    settings.discordName = ""
-                    settings.discordAvatar = ""
-                    onAccountsChanged()
-                }
-            } else {
-                action(
-                    id = "discordLogin",
-                    title = stringResource(Res.string.action_login),
-                    description = stringResource(Res.string.discord_login_description),
-                    valueLabel = discordStatus,
-                    enabled = !host.discordLoginInProgress,
-                ) {
-                    runCatching { DiscordRpcManager.auth.createSession() }
-                        .onSuccess(host.onStartDiscordLogin)
-                        .onFailure { DiscordRpcManager.setError("discord_error_no_browser") }
-                }
-            }
-        }
-        group(
-            "discordPresence",
-            stringResource(Res.string.settings),
-            description = stringResource(Res.string.discord_presence_status_warning),
-            enabled = discordSettingsEnabled,
+            icon = MetrolistIconsBrand.Discord,
+            tone = SettingsTone.ORANGE,
         ) {
-            host.playback?.takeIf { settings.enableDiscordIntegration }?.let { playback ->
-                custom("discordPreview", stringResource(Res.string.discord_rich_presence)) {
-                    val position =
-                        host.playbackPosition?.let { source ->
-                            remember(source) { source.wholeSecondPosition() }.collectAsState(source.value).value
-                        } ?: playback.positionMs
-                    val previewPlayback = playback.copy(positionMs = position)
-                    DiscordPresencePreview(
-                        activity =
-                            buildDiscordActivity(
-                                previewPlayback,
-                                settings,
-                                unknownArtist = stringResource(Res.string.unknown_artist),
-                                unknownAlbum = stringResource(Res.string.discord_unknown_album),
-                                button1Default = stringResource(Res.string.discord_button1_text_default),
-                                button2Default = stringResource(Res.string.discord_button2_text_default),
-                            ),
-                        playback = previewPlayback,
-                        onOpenUrl = host.onOpenUrl,
-                        enabled = discordSettingsEnabled,
+            group("discordMaster", "") {
+                mainSwitch(
+                    id = "discordEnabled",
+                    title = stringResource(Res.string.discord_enable_rich_presence),
+                    checked = settings.enableDiscordIntegration,
+                    description = stringResource(Res.string.discord_integration_description),
+                ) {
+                    settings.enableDiscordIntegration = it
+                    notifyDiscordChanged()
+                }
+            }
+            group("discordAccount", stringResource(Res.string.account), enabled = settings.enableDiscordIntegration) {
+                if (discordError != null) {
+                    custom("discordError", stringResource(Res.string.error_title)) {
+                        DiscordErrorPanel(discordError, host, enabled = settings.enableDiscordIntegration)
+                    }
+                }
+                if (discordLoggedIn) {
+                    action(
+                        id = "discordLogout",
+                        title = discordUsername.ifBlank { stringResource(Res.string.discord_logged_in) },
+                        description = discordStatus,
+                        valueLabel = stringResource(Res.string.discord_logout),
+                        confirmationMessage = stringResource(Res.string.account_logout_confirm),
+                    ) {
+                        DiscordRpcManager.logout()
+                        settings.discordUsername = ""
+                        settings.discordName = ""
+                        settings.discordAvatar = ""
+                        onAccountsChanged()
+                    }
+                } else {
+                    action(
+                        id = "discordLogin",
+                        title = stringResource(Res.string.action_login),
+                        description = stringResource(Res.string.discord_login_description),
+                        valueLabel = discordStatus,
+                        enabled = !host.discordLoginInProgress,
+                    ) {
+                        runCatching { DiscordRpcManager.auth.createSession() }
+                            .onSuccess(host.onStartDiscordLogin)
+                            .onFailure { DiscordRpcManager.setError("discord_error_no_browser") }
+                    }
+                }
+            }
+            group(
+                "discordPresence",
+                stringResource(Res.string.settings),
+                description = stringResource(Res.string.discord_presence_status_warning),
+                enabled = discordSettingsEnabled,
+            ) {
+                host.playback?.takeIf { settings.enableDiscordIntegration }?.let { playback ->
+                    custom("discordPreview", stringResource(Res.string.discord_rich_presence)) {
+                        val position =
+                            host.playbackPosition?.let { source ->
+                                remember(source) { source.wholeSecondPosition() }.collectAsState(source.value).value
+                            } ?: playback.positionMs
+                        val previewPlayback = playback.copy(positionMs = position)
+                        DiscordPresencePreview(
+                            activity =
+                                buildDiscordActivity(
+                                    previewPlayback,
+                                    settings,
+                                    unknownArtist = stringResource(Res.string.unknown_artist),
+                                    unknownAlbum = stringResource(Res.string.discord_unknown_album),
+                                    button1Default = stringResource(Res.string.discord_button1_text_default),
+                                    button2Default = stringResource(Res.string.discord_button2_text_default),
+                                ),
+                            playback = previewPlayback,
+                            onOpenUrl = host.onOpenUrl,
+                            enabled = discordSettingsEnabled,
+                        )
+                    }
+                }
+                val unknownArtist = stringResource(Res.string.unknown_artist)
+                val unknownAlbum = stringResource(Res.string.discord_unknown_album)
+                val button1Default = stringResource(Res.string.discord_button1_text_default)
+                val button2Default = stringResource(Res.string.discord_button2_text_default)
+                action(
+                    id = "refreshPresence",
+                    title = stringResource(Res.string.discord_refresh_rpc),
+                    description = stringResource(Res.string.discord_refresh_rpc_description),
+                    enabled = discordLoggedIn && settings.enableDiscordIntegration && host.playback != null,
+                ) {
+                    val playback = host.playback?.copy(positionMs = host.currentPositionMs())
+                    val result =
+                        if (playback == null) {
+                            DiscordRpcManager.RefreshResult.NotReady
+                        } else {
+                            DiscordRpcManager.refreshPresence(
+                                buildDiscordActivity(
+                                    playback,
+                                    settings,
+                                    unknownArtist = unknownArtist,
+                                    unknownAlbum = unknownAlbum,
+                                    button1Default = button1Default,
+                                    button2Default = button2Default,
+                                ),
+                                playback.song.id,
+                                playback.isPlaying,
+                            )
+                        }
+                    host.onMessage(
+                        when (result) {
+                            DiscordRpcManager.RefreshResult.Queued -> refreshSuccess
+
+                            DiscordRpcManager.RefreshResult.RateLimited -> refreshRateLimited
+
+                            DiscordRpcManager.RefreshResult.NotReady,
+                            DiscordRpcManager.RefreshResult.Error,
+                            -> refreshError
+                        },
                     )
                 }
             }
-            val unknownArtist = stringResource(Res.string.unknown_artist)
-            val unknownAlbum = stringResource(Res.string.discord_unknown_album)
-            val button1Default = stringResource(Res.string.discord_button1_text_default)
-            val button2Default = stringResource(Res.string.discord_button2_text_default)
-            action(
-                id = "refreshPresence",
-                title = stringResource(Res.string.discord_refresh_rpc),
-                description = stringResource(Res.string.discord_refresh_rpc_description),
-                enabled = discordLoggedIn && settings.enableDiscordIntegration && host.playback != null,
-            ) {
-                val playback = host.playback?.copy(positionMs = host.currentPositionMs())
-                val result =
-                    if (playback == null) {
-                        DiscordRpcManager.RefreshResult.NotReady
-                    } else {
-                        DiscordRpcManager.refreshPresence(
-                            buildDiscordActivity(
-                                playback,
-                                settings,
-                                unknownArtist = unknownArtist,
-                                unknownAlbum = unknownAlbum,
-                                button1Default = button1Default,
-                                button2Default = button2Default,
-                            ),
-                            playback.song.id,
-                            playback.isPlaying,
-                        )
-                    }
-                host.onMessage(
-                    when (result) {
-                        DiscordRpcManager.RefreshResult.Queued -> refreshSuccess
-
-                        DiscordRpcManager.RefreshResult.RateLimited -> refreshRateLimited
-
-                        DiscordRpcManager.RefreshResult.NotReady,
-                        DiscordRpcManager.RefreshResult.Error,
-                        -> refreshError
-                    },
-                )
-            }
-        }
-        group("discordAdvanced", stringResource(Res.string.advanced), enabled = discordSettingsEnabled) {
-            switch(
-                id = "discordAdvancedMode",
-                title = stringResource(Res.string.discord_advanced_mode),
-                checked = settings.discordAdvancedMode,
-                description = stringResource(Res.string.settings_discord_advanced_summary),
-            ) {
-                settings.discordAdvancedMode = it
-                notifyDiscordChanged()
-            }
-            if (settings.discordAdvancedMode || showAllDiscordSettings) {
-                choice(
-                    id = "discordActivityType",
-                    title = stringResource(Res.string.discord_activity_type),
-                    valueLabel = activityTypes.firstOrNull { it.id == settings.discordActivityType }?.label,
-                    choices = activityTypes,
-                    selectedChoiceId = settings.discordActivityType,
-                    description = stringResource(Res.string.settings_discord_activity_type_summary),
-                ) {
-                    settings.discordActivityType = it
-                    notifyDiscordChanged()
-                }
-                text(
-                    id = "discordActivityName",
-                    title = stringResource(Res.string.discord_activity_name),
-                    value = settings.discordActivityName,
-                    placeholder = stringResource(Res.string.discord_listen_to_metrolist),
-                    description = stringResource(Res.string.settings_discord_activity_name_summary),
-                ) {
-                    settings.discordActivityName = it
-                    notifyDiscordChanged()
-                }
-                text(
-                    id = "discordStateTemplate",
-                    title = stringResource(Res.string.discord_state),
-                    description = stringResource(Res.string.discord_available_variables_body),
-                    value = settings.discordStateTemplate,
-                ) {
-                    settings.discordStateTemplate = it
-                    notifyDiscordChanged()
-                }
-                text(
-                    id = "discordDetailsTemplate",
-                    title = stringResource(Res.string.details),
-                    description = stringResource(Res.string.discord_available_variables_body),
-                    value = settings.discordDetailsTemplate,
-                ) {
-                    settings.discordDetailsTemplate = it
-                    notifyDiscordChanged()
-                }
+            group("discordAdvanced", stringResource(Res.string.advanced), enabled = discordSettingsEnabled) {
                 switch(
-                    id = "discordButton1Enabled",
-                    title = stringResource(Res.string.discord_button_1),
-                    checked = settings.discordButton1Enabled,
-                    description = stringResource(Res.string.settings_discord_link_button_summary),
+                    id = "discordAdvancedMode",
+                    title = stringResource(Res.string.discord_advanced_mode),
+                    checked = settings.discordAdvancedMode,
+                    description = stringResource(Res.string.settings_discord_advanced_summary),
                 ) {
-                    settings.discordButton1Enabled = it
+                    settings.discordAdvancedMode = it
                     notifyDiscordChanged()
                 }
-                if (settings.discordButton1Enabled || showAllDiscordSettings) {
-                    text("discordButton1Text", stringResource(Res.string.discord_button1_label), value = settings.discordButton1Text) {
-                        settings.discordButton1Text = it
+                if (settings.discordAdvancedMode || showAllDiscordSettings) {
+                    choice(
+                        id = "discordActivityType",
+                        title = stringResource(Res.string.discord_activity_type),
+                        valueLabel = activityTypes.firstOrNull { it.id == settings.discordActivityType }?.label,
+                        choices = activityTypes,
+                        selectedChoiceId = settings.discordActivityType,
+                        description = stringResource(Res.string.settings_discord_activity_type_summary),
+                    ) {
+                        settings.discordActivityType = it
                         notifyDiscordChanged()
                     }
                     text(
-                        id = "discordButton1Url",
-                        title = stringResource(Res.string.discord_button1_url),
-                        description = stringResource(Res.string.discord_available_url_variables_body),
-                        value = settings.discordButton1Url,
+                        id = "discordActivityName",
+                        title = stringResource(Res.string.discord_activity_name),
+                        value = settings.discordActivityName,
+                        placeholder = stringResource(Res.string.discord_listen_to_metrolist),
+                        description = stringResource(Res.string.settings_discord_activity_name_summary),
                     ) {
-                        settings.discordButton1Url = it
-                        notifyDiscordChanged()
-                    }
-                }
-
-                switch(
-                    id = "discordButton2Enabled",
-                    title = stringResource(Res.string.discord_button_2),
-                    checked = settings.discordButton2Enabled,
-                    description = stringResource(Res.string.settings_discord_link_button_summary),
-                ) {
-                    settings.discordButton2Enabled = it
-                    notifyDiscordChanged()
-                }
-                if (settings.discordButton2Enabled || showAllDiscordSettings) {
-                    text("discordButton2Text", stringResource(Res.string.discord_button2_label), value = settings.discordButton2Text) {
-                        settings.discordButton2Text = it
+                        settings.discordActivityName = it
                         notifyDiscordChanged()
                     }
                     text(
-                        id = "discordButton2Url",
-                        title = stringResource(Res.string.discord_button2_url),
-                        description = stringResource(Res.string.discord_available_url_variables_body),
-                        value = settings.discordButton2Url,
+                        id = "discordStateTemplate",
+                        title = stringResource(Res.string.discord_state),
+                        description = stringResource(Res.string.discord_available_variables_body),
+                        value = settings.discordStateTemplate,
                     ) {
-                        settings.discordButton2Url = it
+                        settings.discordStateTemplate = it
                         notifyDiscordChanged()
+                    }
+                    text(
+                        id = "discordDetailsTemplate",
+                        title = stringResource(Res.string.details),
+                        description = stringResource(Res.string.discord_available_variables_body),
+                        value = settings.discordDetailsTemplate,
+                    ) {
+                        settings.discordDetailsTemplate = it
+                        notifyDiscordChanged()
+                    }
+                    switch(
+                        id = "discordButton1Enabled",
+                        title = stringResource(Res.string.discord_button_1),
+                        checked = settings.discordButton1Enabled,
+                        description = stringResource(Res.string.settings_discord_link_button_summary),
+                    ) {
+                        settings.discordButton1Enabled = it
+                        notifyDiscordChanged()
+                    }
+                    if (settings.discordButton1Enabled || showAllDiscordSettings) {
+                        text("discordButton1Text", stringResource(Res.string.discord_button1_label), value = settings.discordButton1Text) {
+                            settings.discordButton1Text = it
+                            notifyDiscordChanged()
+                        }
+                        text(
+                            id = "discordButton1Url",
+                            title = stringResource(Res.string.discord_button1_url),
+                            description = stringResource(Res.string.discord_available_url_variables_body),
+                            value = settings.discordButton1Url,
+                        ) {
+                            settings.discordButton1Url = it
+                            notifyDiscordChanged()
+                        }
+                    }
+
+                    switch(
+                        id = "discordButton2Enabled",
+                        title = stringResource(Res.string.discord_button_2),
+                        checked = settings.discordButton2Enabled,
+                        description = stringResource(Res.string.settings_discord_link_button_summary),
+                    ) {
+                        settings.discordButton2Enabled = it
+                        notifyDiscordChanged()
+                    }
+                    if (settings.discordButton2Enabled || showAllDiscordSettings) {
+                        text("discordButton2Text", stringResource(Res.string.discord_button2_label), value = settings.discordButton2Text) {
+                            settings.discordButton2Text = it
+                            notifyDiscordChanged()
+                        }
+                        text(
+                            id = "discordButton2Url",
+                            title = stringResource(Res.string.discord_button2_url),
+                            description = stringResource(Res.string.discord_available_url_variables_body),
+                            value = settings.discordButton2Url,
+                        ) {
+                            settings.discordButton2Url = it
+                            notifyDiscordChanged()
+                        }
                     }
                 }
             }
@@ -703,7 +711,7 @@ private fun buildIntegrationsRegistry(
     builder.rootGroup(
         stringResource(Res.string.integrations),
         *listOfNotNull(
-            SettingsPageId.DISCORD,
+            SettingsPageId.DISCORD.takeIf { host.platform != SettingsPlatform.ANDROID },
             SettingsPageId.LAST_FM,
             SettingsPageId.LISTEN_BRAINZ,
             SettingsPageId.DEVICE_CONNECT.takeIf { host.deviceConnect != null },
