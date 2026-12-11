@@ -303,10 +303,13 @@ data class AboutScreenText(
 internal fun CommunitySection(
     text: AboutScreenText,
     onOpenLink: (AboutCommunityLink) -> Unit,
+    showDiscord: Boolean = true,
 ) {
     PlayerMenuPrimaryActions(
         actions =
-            aboutCommunityLinks.map { link ->
+            aboutCommunityLinks.filter {
+                showDiscord || it.kind != AboutCommunityLinkKind.DISCORD
+            }.map { link ->
                 PlayerMenuAction(
                     icon =
                         when (link.kind) {

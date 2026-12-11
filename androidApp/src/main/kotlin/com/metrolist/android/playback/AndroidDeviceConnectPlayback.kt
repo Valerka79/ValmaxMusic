@@ -40,7 +40,6 @@ internal class AndroidDeviceConnectPlayback(
     private val fetchPlaybackResource: suspend (SongItem, Boolean) -> PlaybackResource?,
     private val isCasting: () -> Boolean,
     private val onSave: () -> Unit,
-    private val onDiscordUpdate: () -> Unit,
 ) {
     var playbackReleased = false
         private set

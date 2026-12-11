@@ -109,6 +109,7 @@ fun AboutScreen(
     onOpenCommunityLink: ((AboutCommunityLink) -> Unit)? = null,
     onDevtoolsUnlocked: () -> Unit = {},
     onPlayFavoriteSong: ((videoId: String) -> Unit)? = null,
+    showDiscord: Boolean = true,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var logoClickCount by rememberSaveable { mutableIntStateOf(0) }
@@ -213,6 +214,7 @@ fun AboutScreen(
             CommunitySection(
                 text = text,
                 onOpenLink = openCommunityLink,
+                showDiscord = showDiscord,
             )
 
             CollaboratorsList(

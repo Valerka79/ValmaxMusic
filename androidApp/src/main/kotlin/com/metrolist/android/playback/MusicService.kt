@@ -520,7 +520,6 @@ class MusicService :
                 fetchPlaybackResource = { song, wantVideo -> fetchPlaybackResource(song, wantVideo).resource },
                 isCasting = { castManager.state.value.status != CastConnectionStatus.DISCONNECTED },
                 onSave = ::savePlaybackState,
-                onDiscordUpdate = {},
             )
         sleepTimerController =
             SleepTimerController(

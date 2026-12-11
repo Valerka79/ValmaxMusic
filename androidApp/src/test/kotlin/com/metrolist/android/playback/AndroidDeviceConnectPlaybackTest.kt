@@ -152,8 +152,7 @@ class AndroidDeviceConnectPlaybackTest {
                         },
                         isCasting = { false },
                         onSave = { saves++ },
-                        onDiscordUpdate = {},
-                    )
+                        )
                 val desiredQueue = MusicQueue().apply { setQueue(listOf(song)) }.snapshot()
                 val snapshot = DcPlaybackSnapshot("session", 1, 1, 1, DcLocalPlaybackState(queue = desiredQueue, pitch = 0.75f))
                 var current = true
