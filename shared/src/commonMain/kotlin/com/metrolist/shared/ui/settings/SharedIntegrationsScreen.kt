@@ -147,7 +147,7 @@ fun SharedIntegrationsScreen(
     }
     val scope = rememberCoroutineScope()
     val accessToken = if (discordSupported) DiscordRpcManager.accessTokenFlow.collectAsState().value else null
-    val connectionStatus = if (discordSupported) DiscordRpcManager.connectionStatus.collectAsState().value else DiscordRpcManager.Status.Disconnected
+    val connectionStatus = if (discordSupported) DiscordRpcManager.connectionStatus.collectAsState().value else null
     val currentUser = if (discordSupported) DiscordRpcManager.currentUser.collectAsState().value else null
     val discordError = if (discordSupported) DiscordRpcManager.lastError.collectAsState().value else null
     var accountRevision by remember { mutableIntStateOf(0) }
@@ -237,7 +237,7 @@ private fun buildIntegrationsRegistry(
     host: SharedIntegrationsHost,
     @Suppress("UNUSED_PARAMETER") revision: Int,
     accessToken: String?,
-    connectionStatus: DiscordRpcManager.Status,
+    connectionStatus: DiscordRpcManager.Status?,
     currentUser: DiscordUser?,
     discordError: DiscordErrorInfo?,
     onOpenLogin: (ScrobbleLoginProvider) -> Unit,
@@ -246,47 +246,47 @@ private fun buildIntegrationsRegistry(
 ): SettingsUiRegistry {
     val settings = Settings.shared
     val builder = SettingsUiRegistryBuilder()
-    val discordUsername = currentUser?.username?.ifBlank { null } ?: settings.discordUsername
-    val discordLoggedIn = !accessToken.isNullOrBlank()
-    val discordSettingsEnabled = settings.enableDiscordIntegration && discordLoggedIn
-    val showAllDiscordSettings = settings.enableDiscordIntegration && !discordLoggedIn
     val lastFmAccount = ScrobbleSessions.current(ScrobbleProvider.LAST_FM)
     val listenBrainzAccount = ScrobbleSessions.current(ScrobbleProvider.LISTEN_BRAINZ)
-    val discordStatus =
-        when {
-            host.discordLoginInProgress || connectionStatus == DiscordRpcManager.Status.Authorizing -> {
-                stringResource(Res.string.discord_status_authorizing)
-            }
-
-            connectionStatus == DiscordRpcManager.Status.Connected -> {
-                stringResource(Res.string.discord_status_authorized)
-            }
-
-            discordLoggedIn -> {
-                stringResource(Res.string.discord_disconnected)
-            }
-
-            else -> {
-                stringResource(Res.string.discord_status_not_initialized)
-            }
-        }
-    val activityTypes =
-        listOf(
-            SettingsChoice("0", stringResource(Res.string.discord_activity_playing)),
-            SettingsChoice("2", stringResource(Res.string.discord_activity_listening)),
-            SettingsChoice("3", stringResource(Res.string.discord_activity_watching)),
-            SettingsChoice("5", stringResource(Res.string.discord_activity_competing)),
-        )
-    val refreshSuccess = stringResource(Res.string.discord_refresh_queued)
-    val refreshRateLimited = stringResource(Res.string.discord_refresh_rate_limited)
-    val refreshError = stringResource(Res.string.discord_refresh_error)
-
-    fun notifyDiscordChanged() {
-        DiscordRpcManager.notifySettingsChanged()
-        host.onDiscordSettingsChanged()
-    }
-
     if (host.platform != SettingsPlatform.ANDROID) {
+        val discordUsername = currentUser?.username?.ifBlank { null } ?: settings.discordUsername
+        val discordLoggedIn = !accessToken.isNullOrBlank()
+        val discordSettingsEnabled = settings.enableDiscordIntegration && discordLoggedIn
+        val showAllDiscordSettings = settings.enableDiscordIntegration && !discordLoggedIn
+        val discordStatus =
+            when {
+                host.discordLoginInProgress || connectionStatus == DiscordRpcManager.Status.Authorizing -> {
+                    stringResource(Res.string.discord_status_authorizing)
+                }
+
+                connectionStatus == DiscordRpcManager.Status.Connected -> {
+                    stringResource(Res.string.discord_status_authorized)
+                }
+
+                discordLoggedIn -> {
+                    stringResource(Res.string.discord_disconnected)
+                }
+
+                else -> {
+                    stringResource(Res.string.discord_status_not_initialized)
+                }
+            }
+        val activityTypes =
+            listOf(
+                SettingsChoice("0", stringResource(Res.string.discord_activity_playing)),
+                SettingsChoice("2", stringResource(Res.string.discord_activity_listening)),
+                SettingsChoice("3", stringResource(Res.string.discord_activity_watching)),
+                SettingsChoice("5", stringResource(Res.string.discord_activity_competing)),
+            )
+        val refreshSuccess = stringResource(Res.string.discord_refresh_queued)
+        val refreshRateLimited = stringResource(Res.string.discord_refresh_rate_limited)
+        val refreshError = stringResource(Res.string.discord_refresh_error)
+
+        fun notifyDiscordChanged() {
+            DiscordRpcManager.notifySettingsChanged()
+            host.onDiscordSettingsChanged()
+        }
+
         builder.page(
             id = SettingsPageId.DISCORD,
             title = stringResource(Res.string.brand_discord),
