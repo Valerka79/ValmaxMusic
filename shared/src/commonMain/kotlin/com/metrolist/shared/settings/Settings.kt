@@ -608,28 +608,6 @@ class Settings(
     var sentryEnabled by preference(SentryEnabledKey, false)
     var blockScreenshots by preference(false)
     var keepScreenOnMode by preference(KeepScreenOnMode.NEVER)
-    var enableDiscordIntegration by preference(false)
-    var discordRpcShowArtistIcon by preference(true)
-    var discordAdvancedMode by preference(false)
-    var discordActivityType by preference("2")
-    var discordActivityName by preference("")
-    var discordStateTemplate by preference("{artist.name}")
-    var discordDetailsTemplate by preference("{song.name}")
-    var discordButton1Enabled by preference(true)
-    var discordButton1Text by preference("Listen on YouTube Music")
-    var discordButton1Url by preference("{song.url}")
-    var discordButton2Enabled by preference(true)
-    var discordButton2Text by preference("Visit Metrolist")
-    var discordButton2Url by preference("https://github.com/MetrolistGroup/Metrolist")
-    var discordUsername by preference("")
-    var discordName by preference("")
-    var discordAvatar by preference("")
-    var discordPendingAuthSession by preference(DiscordPendingAuthSessionKey, "")
-    var discordAccessToken by preference("")
-    var discordRefreshToken by preference("")
-    var discordExpiresAt by preference(0L)
-    var discordDeviceVendorId by preference("")
-    var discordClientUuid by preference("")
 
     var lastFmUsername by preference("")
     var lastFmSession by preference("")
@@ -1332,6 +1310,8 @@ class Settings(
                     "spotifySession",
                     LyricsOpenRouterOAuthSessionKey,
                     DiscordPendingAuthSessionKey,
+                    "discordAccessToken",
+                    "discordRefreshToken",
                 )
         private val nonPortableKeys =
             secureSettingsKeys +
@@ -1409,6 +1389,28 @@ enum class SettingType { STRING, BOOLEAN, INT, LONG, FLOAT }
 
 internal val retiredPortableSettingTypes =
     mapOf(
+        "enableDiscordIntegration" to SettingType.BOOLEAN,
+        "discordRpcShowArtistIcon" to SettingType.BOOLEAN,
+        "discordAdvancedMode" to SettingType.BOOLEAN,
+        "discordActivityType" to SettingType.STRING,
+        "discordActivityName" to SettingType.STRING,
+        "discordStateTemplate" to SettingType.STRING,
+        "discordDetailsTemplate" to SettingType.STRING,
+        "discordButton1Enabled" to SettingType.BOOLEAN,
+        "discordButton1Text" to SettingType.STRING,
+        "discordButton1Url" to SettingType.STRING,
+        "discordButton2Enabled" to SettingType.BOOLEAN,
+        "discordButton2Text" to SettingType.STRING,
+        "discordButton2Url" to SettingType.STRING,
+        "discordUsername" to SettingType.STRING,
+        "discordName" to SettingType.STRING,
+        "discordAvatar" to SettingType.STRING,
+        "discordPendingAuthSession" to SettingType.STRING,
+        "discordAccessToken" to SettingType.STRING,
+        "discordRefreshToken" to SettingType.STRING,
+        "discordExpiresAt" to SettingType.LONG,
+        "discordDeviceVendorId" to SettingType.STRING,
+        "discordClientUuid" to SettingType.STRING,
         CanvasCacheSizeKey to SettingType.INT,
         AnimatedCoverCacheSizeKey to SettingType.INT,
         "keepScreenOn" to SettingType.BOOLEAN,

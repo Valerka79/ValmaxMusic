@@ -38,7 +38,6 @@ fun IntegrationsScreen(
                 onClose = onNavigateBack,
                 bottomContentPadding = LocalMiniPlayerBottomInset.current,
                 initialPage = initialPage,
-                onStartDiscordLogin = {},
                 deviceConnect = rememberDeviceConnectSettingsHost(),
                 onOpenListenTogether = onNavigateToListenTogether,
                 onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },

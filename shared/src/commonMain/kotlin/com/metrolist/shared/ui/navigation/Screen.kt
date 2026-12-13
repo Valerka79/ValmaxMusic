@@ -113,6 +113,7 @@ sealed class Screen : NavKey {
     @Serializable
     data object Integrations : Screen()
 
+    // Legacy route retained for saved navigation compatibility.
     @Serializable
     data object Discord : Screen()
 

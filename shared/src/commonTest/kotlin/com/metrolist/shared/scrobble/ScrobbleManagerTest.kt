@@ -855,8 +855,6 @@ class ScrobbleManagerTest {
             val listenBrainz = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "listenbrainz-user", "valid-token")
             val submissions = mutableListOf<String>()
             Settings.shared.innerTubeCookie = "SAPISID=youtube-session"
-            Settings.shared.discordAccessToken = "discord-access"
-            Settings.shared.discordRefreshToken = "discord-refresh"
             ScrobbleSessions.connectLastFm(lastFm.account, lastFm.credential)
             ScrobbleSessions.connectListenBrainz(listenBrainz.account, listenBrainz.credential)
             val manager =
@@ -878,8 +876,6 @@ class ScrobbleManagerTest {
             assertEquals(lastFm, ScrobbleSessions.current(ScrobbleProvider.LAST_FM))
             assertEquals(listenBrainz, ScrobbleSessions.current(ScrobbleProvider.LISTEN_BRAINZ))
             assertEquals("SAPISID=youtube-session", Settings.shared.innerTubeCookie)
-            assertEquals("discord-access", Settings.shared.discordAccessToken)
-            assertEquals("discord-refresh", Settings.shared.discordRefreshToken)
         }
 
     @Test

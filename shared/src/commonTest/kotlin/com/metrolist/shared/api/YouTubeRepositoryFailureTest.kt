@@ -47,7 +47,6 @@ class YouTubeRepositoryFailureTest {
                 Settings.shared.visitorData = "persisted-visitor"
                 Settings.shared.innerTubeAuthUser = "2"
                 Settings.shared.lastFmSession = "persisted-lastfm"
-                Settings.shared.discordAccessToken = "persisted-discord"
                 val client =
                     HttpClient(
                         MockEngine {
@@ -67,7 +66,6 @@ class YouTubeRepositoryFailureTest {
                     assertEquals("persisted-visitor", Settings.shared.visitorData)
                     assertEquals("2", Settings.shared.innerTubeAuthUser)
                     assertEquals("persisted-lastfm", Settings.shared.lastFmSession)
-                    assertEquals("persisted-discord", Settings.shared.discordAccessToken)
                     assertFalse(YouTubeSessionState.showExpiredSessionNotice)
                 } finally {
                     client.close()

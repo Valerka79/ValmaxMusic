@@ -9,6 +9,43 @@ import kotlin.test.assertTrue
 import com.russhwolf.settings.Settings as KmpSettings
 
 class PortableSettingsTest {
+
+    @Test
+    fun retiredDiscordSettingsDoNotBreakBackupRestore() {
+        val backing = FakeSettings()
+        val settings = Settings(backing)
+
+        settings.importBackupSettings(
+            PortableSettings(
+                entries = listOf(
+                    PortableSetting("enableDiscordIntegration", SettingType.BOOLEAN, "true"),
+                    PortableSetting("discordAccessToken", SettingType.STRING, "old-access"),
+                    PortableSetting("discordRefreshToken", SettingType.STRING, "old-refresh"),
+                    PortableSetting("discordExpiresAt", SettingType.LONG, "123456"),
+                    PortableSetting("discordUsername", SettingType.STRING, "old-user"),
+                    PortableSetting("innerTubeCookie", SettingType.STRING, "youtube-cookie"),
+                ),
+            ),
+        )
+
+        assertEquals("youtube-cookie", settings.innerTubeCookie)
+        assertFalse(backing.hasKey("enableDiscordIntegration"))
+        assertFalse(backing.hasKey("discordAccessToken"))
+        assertFalse(backing.hasKey("discordRefreshToken"))
+        assertFalse(backing.hasKey("discordExpiresAt"))
+        assertFalse(backing.hasKey("discordUsername"))
+
+        val exported = settings.exportBackupSettings()
+
+        assertTrue(exported.entries.none {
+            it.key.contains("discord", ignoreCase = true)
+        })
+        assertEquals(
+            "youtube-cookie",
+            exported.entries.single { it.key == "innerTubeCookie" }.value,
+        )
+    }
+
     @Test
     fun negativeImageCacheLimitIsRejectedBeforeAnySettingsChange() {
         val settings =
@@ -68,8 +105,6 @@ class PortableSettingsTest {
                 lyricsAiApiKey = "ai-key"
                 lyricsOpenRouterOAuthSession = "pending-verifier"
                 lyricsDeepLApiKey = "deepl-key"
-                discordAccessToken = "discord-access"
-                discordRefreshToken = "discord-refresh"
                 listenTogetherDesktopSession = "listen-together-session"
             }
         val backup = source.exportBackupSettings()
@@ -90,8 +125,6 @@ class PortableSettingsTest {
                 "listenBrainzToken",
                 "lyricsAiApiKey",
                 "lyricsDeepLApiKey",
-                "discordAccessToken",
-                "discordRefreshToken",
                 "listenTogetherDesktopSession",
             ).all(exportedKeys::contains),
         )
@@ -100,7 +133,6 @@ class PortableSettingsTest {
         Settings(restoredBacking)
             .apply {
                 innerTubeCookie = "stale-cookie"
-                discordAccessToken = "stale-token"
             }.importBackupSettings(backup)
         val restored = Settings(restoredBacking)
 
@@ -108,7 +140,6 @@ class PortableSettingsTest {
         assertEquals("Account", restored.accountName)
         assertEquals("lastfm-session", restored.lastFmSession)
         assertEquals("listenbrainz-token", restored.listenBrainzToken)
-        assertEquals("discord-access", restored.discordAccessToken)
         assertEquals("listen-together-session", restored.listenTogetherDesktopSession)
     }
 
@@ -118,7 +149,6 @@ class PortableSettingsTest {
         val settings =
             Settings(backing).apply {
                 innerTubeCookie = "current-cookie"
-                discordAccessToken = "current-token"
             }
 
         kotlin.test.assertFailsWith<IllegalArgumentException> {
@@ -127,11 +157,9 @@ class PortableSettingsTest {
             )
         }
         assertEquals("current-cookie", Settings(backing).innerTubeCookie)
-        assertEquals("current-token", Settings(backing).discordAccessToken)
 
         settings.importBackupSettings(PortableSettings(entries = emptyList()))
         assertEquals("", Settings(backing).innerTubeCookie)
-        assertEquals("", Settings(backing).discordAccessToken)
     }
 
     @Test
