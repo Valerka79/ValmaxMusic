@@ -80,6 +80,25 @@ private val removedUnusedSettingsKeys =
         "artistLastFmPhotosJson",
     )
 
+private val retiredLastFmSettingsKeys =
+    setOf(
+        "lastFmDelayPercent",
+        "lastFmEnabled",
+        "lastFmMaxDelay",
+        "lastFmMinDuration",
+        "lastFmSession",
+        "lastFmShowFriends",
+        "lastFmUseNowPlaying",
+        "lastFmUsername",
+        "lastfmScrobblingEnable",
+        "lastfmSession",
+        "lastfmUseNowPlaying",
+        "lastfmUsername",
+        "scrobbleDelayPercent",
+        "scrobbleDelaySeconds",
+        "scrobbleMinSongDuration",
+    )
+
 internal val removedLegacyKeys =
     setOf(
         "hidePlayerThumbnail",
@@ -105,7 +124,7 @@ internal val removedLegacyKeys =
         "deviceConnectRequireApproval",
         "deviceConnectLastUsedDeviceId",
         "pureBlack",
-    ) + removedPlayerSettingsKeys + removedArtworkSettingsKeys + removedUnusedSettingsKeys
+    ) + removedPlayerSettingsKeys + removedArtworkSettingsKeys + removedUnusedSettingsKeys + retiredLastFmSettingsKeys
 
 internal val legacyAliases =
     linkedMapOf(
@@ -134,8 +153,6 @@ internal val legacyAliases =
         "aiSystemPrompt" to "lyricsAiSystemPrompt",
         "lyricsRomanizeList" to "lyricsRomanizeLanguages",
         "playerVolume" to "volume",
-        "lastfmUsername" to "lastFmUsername",
-        "lastfmSession" to "lastFmSession",
         "openRouterApiKey" to "lyricsAiApiKey",
         "deeplApiKey" to "lyricsDeepLApiKey",
         "shuffleMode" to "shuffleEnabled",
@@ -145,11 +162,6 @@ internal val legacyAliases =
         "lyricsClick" to "lyricsClickToSeek",
         "lyricsScrollKey" to "lyricsAutoScroll",
         "hideStatusBarOnFullscreen" to "lyricsHideStatusBarInFullscreen",
-        "scrobbleDelayPercent" to "lastFmDelayPercent",
-        "scrobbleMinSongDuration" to "lastFmMinDuration",
-        "scrobbleDelaySeconds" to "lastFmMaxDelay",
-        "lastfmScrobblingEnable" to "lastFmEnabled",
-        "lastfmUseNowPlaying" to "lastFmUseNowPlaying",
     )
 
 private val enumTypes =
@@ -255,9 +267,6 @@ private val booleanKeys =
         "discordAdvancedMode",
         "discordButton1Enabled",
         "discordButton2Enabled",
-        "lastFmEnabled",
-        "lastFmUseNowPlaying",
-        "lastFmShowFriends",
         "listenBrainzEnabled",
         "listenBrainzUseNowPlaying",
         "systemInDarkTheme",
@@ -285,8 +294,6 @@ private val intKeys =
         "seekDurationSeconds",
         "maxSongCacheSize",
         "maxImageCacheSize",
-        "lastFmMinDuration",
-        "lastFmMaxDelay",
         "launchesSinceUpdatePrompt",
     )
 
@@ -310,11 +317,11 @@ private val floatKeys =
         "previousVolume",
         "crossfadeDuration",
         "historyDuration",
-        "lastFmDelayPercent",
         "swipeSensitivity",
     )
 
 internal fun migrateLegacySettings(settings: KmpSettings) {
+    retiredLastFmSettingsKeys.forEach(settings::remove)
     // Earlier migrations could mark the store complete with legacy enum names still present.
     enumTypes.keys.forEach { key ->
         val raw = settings.readStringOrNull(key) ?: return@forEach

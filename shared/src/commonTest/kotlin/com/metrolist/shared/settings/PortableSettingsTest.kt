@@ -100,7 +100,6 @@ class PortableSettingsTest {
                 accountEmail = "account@example.com"
                 accountChannelHandle = "@channel"
                 accountThumbnail = "https://example.com/avatar"
-                lastFmSession = "lastfm-session"
                 listenBrainzToken = "listenbrainz-token"
                 lyricsAiApiKey = "ai-key"
                 lyricsOpenRouterOAuthSession = "pending-verifier"
@@ -121,7 +120,6 @@ class PortableSettingsTest {
                 "accountEmail",
                 "accountChannelHandle",
                 "accountThumbnail",
-                "lastFmSession",
                 "listenBrainzToken",
                 "lyricsAiApiKey",
                 "lyricsDeepLApiKey",
@@ -138,7 +136,6 @@ class PortableSettingsTest {
 
         assertEquals("youtube-cookie", restored.innerTubeCookie)
         assertEquals("Account", restored.accountName)
-        assertEquals("lastfm-session", restored.lastFmSession)
         assertEquals("listenbrainz-token", restored.listenBrainzToken)
         assertEquals("listen-together-session", restored.listenTogetherDesktopSession)
     }
@@ -516,14 +513,14 @@ class PortableSettingsTest {
     fun lastFmCachesStayOutOfBackups() {
         val backing = FakeSettings()
         val settings = Settings(backing)
-        settings.lastFmArtistCacheJson = """{"artist":{}}"""
-        settings.lastFmPhotoCacheJson = """{"photo":{}}"""
+        backing.putString(LastFmArtistCacheJsonKey, """{"artist":{}}""")
+        backing.putString("lastFmPhotoCacheJson", """{"photo":{}}""")
 
         val keys = settings.exportBackupSettings().entries.map { it.key }
 
         assertFalse(LastFmArtistCacheJsonKey in keys)
         assertFalse("lastFmPhotoCacheJson" in keys)
-        assertEquals(settings.lastFmPhotoCacheJson, Settings(backing).lastFmPhotoCacheJson)
+        assertEquals("""{"photo":{}}""", backing.getStringOrNull("lastFmPhotoCacheJson"))
     }
 }
 

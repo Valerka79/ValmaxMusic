@@ -319,24 +319,6 @@ val generateBuildConfig =
 
         inputs.files(localPropertiesFile)
 
-        val lastFmKey =
-            providers
-                .gradleProperty("LASTFM_API_KEY")
-                .filter { it.isNotEmpty() }
-                .orElse(providers.environmentVariable("LASTFM_API_KEY").filter { it.isNotEmpty() })
-                .orElse(providers.provider { localProperties.getProperty("LASTFM_API_KEY").orEmpty() }.filter { it.isNotEmpty() })
-                .orElse(providers.provider { "" })
-                .get()
-                .trim()
-        val lastFmSecret =
-            providers
-                .gradleProperty("LASTFM_SECRET")
-                .filter { it.isNotEmpty() }
-                .orElse(providers.environmentVariable("LASTFM_SECRET").filter { it.isNotEmpty() })
-                .orElse(providers.provider { localProperties.getProperty("LASTFM_SECRET").orEmpty() }.filter { it.isNotEmpty() })
-                .orElse(providers.provider { "" })
-                .get()
-                .trim()
         val isIzzyTask = gradle.startParameter.taskNames.any { it.contains("Izzy", ignoreCase = true) }
         val isReleaseTask =
             gradle.startParameter.taskNames.any { name ->
@@ -394,8 +376,6 @@ val generateBuildConfig =
                 "LYPRIO_HMAC_KEY must be a base64-encoded 32-byte key"
             }
         }
-        inputs.property("lastFmKey", lastFmKey)
-        inputs.property("lastFmSecret", lastFmSecret)
         // shortcut: BuildConfig is per invocation, so an Izzy build leaves Lyprio out of every APK it assembles; build Izzy alone.
         inputs.property("lyprioBaseUrl", if (isIzzyTask) "" else lyprioBaseUrl)
         inputs.property("lyprioHmacKey", if (isIzzyTask) "" else lyprioHmacKey)
@@ -429,8 +409,6 @@ val generateBuildConfig =
                 @OptIn(ExperimentalObjCRefinement::class)
                 @HiddenFromObjC
                 object BuildConfig {
-                    const val LASTFM_API_KEY = "${inputs.properties["lastFmKey"]}"
-                    const val LASTFM_SECRET = "${inputs.properties["lastFmSecret"]}"
                     const val LYPRIO_BASE_URL = "${inputs.properties["lyprioBaseUrl"]}"
                     const val LYPRIO_HMAC_KEY = "${inputs.properties["lyprioHmacKey"]}"
                     const val APP_VERSION = "${inputs.properties["appVersion"]}"

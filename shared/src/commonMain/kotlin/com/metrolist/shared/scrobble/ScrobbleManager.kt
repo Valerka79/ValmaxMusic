@@ -8,7 +8,6 @@ package com.metrolist.shared.scrobble
 import androidx.compose.runtime.snapshotFlow
 import com.metrolist.shared.api.ScrobbleApiException
 import com.metrolist.shared.api.ScrobbleFailureDisposition
-import com.metrolist.shared.api.lastfm.LastFM
 import com.metrolist.shared.api.listenbrainz.ListenBrainz
 import com.metrolist.shared.deviceconnect.DcScrobbleSession
 import com.metrolist.shared.model.SongItem
@@ -56,9 +55,9 @@ class ScrobbleManager internal constructor(
         monotonicClock = { monotonicOrigin.elapsedNow().inWholeMilliseconds },
     )
 
-    var minSongDuration: Int by Settings.shared::lastFmMinDuration
-    var scrobbleDelayPercent: Float by Settings.shared::lastFmDelayPercent
-    var scrobbleDelaySeconds: Int by Settings.shared::lastFmMaxDelay
+    var minSongDuration: Int = 30
+    var scrobbleDelayPercent: Float = 0.5f
+    var scrobbleDelaySeconds: Int = 180
     private var scrobbleJob: Job? = null
     private var totalPlayedMs = 0L
     private var lastUpdateMs: Long? = null
@@ -103,12 +102,8 @@ class ScrobbleManager internal constructor(
                     with(settings) {
                         listOf(
                             pendingScrobblesJson,
-                            lastFmUsername,
-                            lastFmSession,
                             listenBrainzUsername,
                             listenBrainzToken,
-                            lastFmEnabled,
-                            lastFmActivityEnabled,
                             listenBrainzEnabled,
                         )
                     }
@@ -396,7 +391,7 @@ class ScrobbleManager internal constructor(
                     pending.forEach { (account, entry) ->
                         if (!canReport(reportingGeneration)) return@withLock
                         val queued = withContext(persistenceDispatcher) { PendingScrobbleStore.get(entry.id) }
-                        if (queued != entry || isHeldForExpiredSession(account)) return@forEach
+                        if (queued != entry) return@forEach
                         Logger.i(REPORTING_TAG, "scrobble attempt provider=${account.provider} generation=$reportingGeneration")
                         val result = submit(account, artist, track, timestamp, album, albumArtist, duration)
                         Logger.i(
@@ -434,17 +429,13 @@ class ScrobbleManager internal constructor(
                 Logger.i(REPORTING_TAG, "now-playing attempt provider=${account.provider} generation=$reportingGeneration")
                 val result =
                     nowPlayingOverride?.invoke(account, song) ?: when (account.provider) {
-                        ScrobbleProvider.LAST_FM -> {
-                            LastFM.updateNowPlaying(
-                                GlobalInnerTube.client,
-                                artist,
-                                song.title,
-                                song.album?.name,
-                                song.artists.firstOrNull()?.name,
-                                song.duration,
-                                account.credential,
+                        ScrobbleProvider.LAST_FM ->
+                            Result.failure(
+                                ScrobbleApiException(
+                                    "Last.fm integration retired",
+                                    ScrobbleFailureDisposition.PERMANENT,
+                                ),
                             )
-                        }
 
                         ScrobbleProvider.LISTEN_BRAINZ -> {
                             ListenBrainz.updateNowPlaying(
@@ -461,7 +452,6 @@ class ScrobbleManager internal constructor(
                     REPORTING_TAG,
                     "now-playing outcome=${if (result.isSuccess) "success" else "failure"} provider=${account.provider} generation=$reportingGeneration",
                 )
-                if (isExpiredLastFmSession(account, result.exceptionOrNull())) markLastFmSessionExpired(account)
             }
         }
     }
@@ -476,18 +466,13 @@ class ScrobbleManager internal constructor(
         duration: Long?,
     ): Result<Unit> =
         submitOverride?.invoke(account, artist, track, timestamp, album, albumArtist, duration) ?: when (account.provider) {
-            ScrobbleProvider.LAST_FM -> {
-                LastFM.scrobble(
-                    GlobalInnerTube.client,
-                    artist,
-                    track,
-                    timestamp,
-                    album,
-                    albumArtist,
-                    duration,
-                    account.credential,
+            ScrobbleProvider.LAST_FM ->
+                Result.failure(
+                    ScrobbleApiException(
+                        "Last.fm integration retired",
+                        ScrobbleFailureDisposition.PERMANENT,
+                    ),
                 )
-            }
 
             ScrobbleProvider.LISTEN_BRAINZ -> {
                 ListenBrainz.scrobble(
@@ -507,10 +492,6 @@ class ScrobbleManager internal constructor(
         pending: PendingScrobble,
         failure: Throwable?,
     ) {
-        if (isExpiredLastFmSession(account, failure)) {
-            markLastFmSessionExpired(account)
-            return
-        }
         val apiFailure = failure as? ScrobbleApiException
         if (failure == null || apiFailure?.disposition == ScrobbleFailureDisposition.AUTHENTICATION ||
             apiFailure?.disposition == ScrobbleFailureDisposition.PERMANENT
@@ -534,7 +515,7 @@ class ScrobbleManager internal constructor(
                 for (pending in PendingScrobbleStore.all()) {
                     if (pending.provider in blockedProviders || pending.nextAttemptAtMs > now) continue
                     val account = currentAccounts().firstOrNull { it.provider == pending.provider } ?: continue
-                    if (account.account != pending.account || isHeldForExpiredSession(account)) continue
+                    if (account.account != pending.account) continue
                     if (!canReport(reportingGeneration)) return@withLock
                     Logger.i(
                         REPORTING_TAG,
@@ -564,11 +545,6 @@ class ScrobbleManager internal constructor(
                             delay(1_000.milliseconds)
                         }
 
-                        isExpiredLastFmSession(account, failure) -> {
-                            markLastFmSessionExpired(account)
-                            blockedProviders += pending.provider
-                        }
-
                         apiFailure?.disposition == ScrobbleFailureDisposition.AUTHENTICATION -> {
                             PendingScrobbleStore.remove(pending.id)
                         }
@@ -595,27 +571,10 @@ class ScrobbleManager internal constructor(
 
     private fun currentAccounts(nowPlaying: Boolean = false): List<ScrobbleAccount> =
         accountsOverride?.invoke(nowPlaying) ?: buildList {
-            if (Settings.shared.lastFmEnabled &&
-                Settings.shared.lastFmActivityEnabled &&
-                (!nowPlaying || (Settings.shared.lastFmUseNowPlaying && !Settings.shared.lastFmSessionExpired))
-            ) {
-                ScrobbleSessions.current(ScrobbleProvider.LAST_FM)?.let(::add)
-            }
             if (Settings.shared.listenBrainzEnabled && (!nowPlaying || Settings.shared.listenBrainzUseNowPlaying)) {
                 ScrobbleSessions.current(ScrobbleProvider.LISTEN_BRAINZ)?.let(::add)
             }
         }
-
-    private fun isHeldForExpiredSession(account: ScrobbleAccount): Boolean =
-        account.provider == ScrobbleProvider.LAST_FM && Settings.shared.lastFmSessionExpired
-
-    // Error 9 means the stored session no longer matches the API key; only signing in again fixes it.
-    private fun isExpiredLastFmSession(
-        account: ScrobbleAccount,
-        failure: Throwable?,
-    ): Boolean = account.provider == ScrobbleProvider.LAST_FM && (failure as? ScrobbleApiException)?.apiErrorCode == 9
-
-    private fun markLastFmSessionExpired(account: ScrobbleAccount) = ScrobbleSessions.markLastFmSessionExpired(account)
 
     private fun nextAttemptAt(
         attempt: Int,

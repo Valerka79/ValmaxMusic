@@ -32,10 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -43,9 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.carousel.CarouselDefaults
@@ -75,7 +70,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -88,23 +82,13 @@ import androidx.compose.ui.unit.round
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.request.SuccessResult
-import com.metrolist.shared.api.lastfm.LastFM
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.about
-import com.metrolist.shared.generated.resources.artist_lastfm_biography
-import com.metrolist.shared.generated.resources.artist_lastfm_listeners
-import com.metrolist.shared.generated.resources.artist_lastfm_read_more
-import com.metrolist.shared.generated.resources.artist_lastfm_scrobbles
 import com.metrolist.shared.generated.resources.artist_monthly_audience
 import com.metrolist.shared.generated.resources.artist_photo_content_description
-import com.metrolist.shared.generated.resources.artist_similar_artists
 import com.metrolist.shared.generated.resources.back
 import com.metrolist.shared.generated.resources.could_not_load_info
-import com.metrolist.shared.generated.resources.genres
-import com.metrolist.shared.generated.resources.lastfm_link_text
-import com.metrolist.shared.generated.resources.lastfm_profile_hint
 import com.metrolist.shared.generated.resources.loading
-import com.metrolist.shared.generated.resources.no_bio_hint
 import com.metrolist.shared.generated.resources.no_bio_title
 import com.metrolist.shared.generated.resources.show_less
 import com.metrolist.shared.generated.resources.show_more
@@ -116,9 +100,8 @@ import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.components.loadingShimmer
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.utils.carouselScroll
-import com.metrolist.shared.utils.Logger
 import com.metrolist.shared.utils.parseAudienceCount
-import com.metrolist.shared.viewmodels.AboutArtistViewModel
+import com.metrolist.shared.viewmodels.AboutArtistUiState
 import com.metrolist.shared.viewmodels.ArtistPhoto
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
@@ -130,22 +113,21 @@ import org.jetbrains.compose.resources.stringResource
 fun AboutArtistContent(
     artistName: String,
     info: ArtistItem?,
-    uiState: AboutArtistViewModel.AboutArtistUiState,
+    uiState: AboutArtistUiState,
     photoActions: ArtistPhotoActions? = null,
     bottomContentPadding: Dp = 0.dp,
     onBackClick: () -> Unit,
 ) {
     val availablePhotos =
-        remember(artistName, info?.thumbnail, uiState.lastFmData?.photos) {
-            artistGalleryPhotos(artistName, info?.thumbnail, uiState.lastFmData?.photos.orEmpty())
+        remember(info?.thumbnail, info?.banner) {
+            artistGalleryPhotos(info?.thumbnail?.takeIf(String::isNotBlank) ?: info?.banner)
         }
     val navigating = isNavTransitionRunning()
     var galleryPhotos by remember(info?.id) { mutableStateOf(availablePhotos) }
     LaunchedEffect(availablePhotos, navigating) {
         if (!navigating) galleryPhotos = availablePhotos
     }
-    val data = uiState.lastFmData
-    val loading = uiState.isLoading && uiState.lastFmData == null
+    val loading = uiState.isLoading
     val galleryState = rememberCarouselState { galleryPhotos.size }
     val context = LocalPlatformContext.current
     val imageLoader = SingletonImageLoader.get(context)
@@ -205,13 +187,8 @@ fun AboutArtistContent(
                 }
             }
     }
-    val uriHandler = LocalUriHandler.current
     val loadingText = stringResource(Res.string.loading)
 
-    fun openLastFm(name: String) {
-        runCatching { uriHandler.openUri(LastFM.artistPageUrl(name)) }
-            .onFailure { Logger.w(TAG, "unable to open Last.fm profile", it) }
-    }
     SharedTransitionLayout {
         @Composable
         fun Gallery(heightLimit: Dp) {
@@ -396,8 +373,6 @@ fun AboutArtistContent(
             val subscribers = parseAudienceCount(info?.subscribers)
             val stats =
                 listOf(
-                    Res.string.artist_lastfm_listeners to data?.listeners,
-                    Res.string.artist_lastfm_scrobbles to data?.scrobbles,
                     Res.string.artist_monthly_audience.takeIf { monthlyAudience?.isCountOnly == true } to monthlyAudience?.text,
                     Res.string.subscribers.takeIf { subscribers?.isCountOnly == true } to subscribers?.text,
                 ).filter { !it.second.isNullOrBlank() }
@@ -426,45 +401,6 @@ fun AboutArtistContent(
                     }
                 }
             }
-            if (!data?.tags.isNullOrEmpty()) {
-                item(key = "tags", contentType = "tags") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 24.dp)) {
-                        Text(stringResource(Res.string.genres), style = MaterialTheme.typography.titleLargeEmphasized)
-                        Spacer(Modifier.height(12.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(data.tags) { tag ->
-                                Surface(shape = RoundedCornerShape(100.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                                    Text(
-                                        tag,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (!data?.summary.isNullOrBlank()) {
-                item(key = "lastfm_bio", contentType = "lastfm_bio") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 24.dp)) {
-                        Text(
-                            stringResource(Res.string.artist_lastfm_biography),
-                            style = MaterialTheme.typography.titleLargeEmphasized,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        ExpandableText(
-                            text = data.summary,
-                            collapsedMaxLines = 6,
-                            showMoreText = stringResource(Res.string.show_more),
-                            showLessText = stringResource(Res.string.show_less),
-                        )
-                        TextButton(onClick = {
-                            openLastFm(artistName)
-                        }, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.artist_lastfm_read_more)) }
-                    }
-                }
-            }
             if (!info?.description.isNullOrBlank()) {
                 item(key = "description", contentType = "description") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 24.dp)) {
@@ -476,20 +412,6 @@ fun AboutArtistContent(
                             showMoreText = stringResource(Res.string.show_more),
                             showLessText = stringResource(Res.string.show_less),
                         )
-                    }
-                }
-            }
-            if (!data?.similarArtists.isNullOrEmpty()) {
-                item(key = "similar", contentType = "similar") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 24.dp)) {
-                        Text(
-                            stringResource(Res.string.artist_similar_artists),
-                            style = MaterialTheme.typography.titleLargeEmphasized,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        data.similarArtists.forEach { name ->
-                            TextButton(onClick = { openLastFm(name) }, shapes = ButtonDefaults.shapes()) { Text(name) }
-                        }
                     }
                 }
             }
@@ -505,13 +427,13 @@ fun AboutArtistContent(
                     }
                 }
             }
-            if (info?.description.isNullOrBlank() && data?.summary.isNullOrBlank()) {
+            if (info?.description.isNullOrBlank()) {
                 item(key = "no_bio_hint", contentType = "no_bio_hint") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 24.dp)) {
-                        LastfmHintCard(
-                            title = stringResource(if (uiState.hasError) Res.string.could_not_load_info else Res.string.no_bio_title),
-                            bodyText = stringResource(if (uiState.hasError) Res.string.lastfm_profile_hint else Res.string.no_bio_hint),
-                            artistName = artistName,
+                        Text(
+                            text = stringResource(if (uiState.hasError) Res.string.could_not_load_info else Res.string.no_bio_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -612,49 +534,8 @@ private fun SharedTransitionScope.ArtistGalleryHero(
     }
 }
 
-private const val TAG = "AboutArtist"
 private const val GALLERY_PREFETCH_COUNT = 2
 private val GALLERY_MAX_WIDTH = 520.dp
 private val WIDE_LAYOUT_WIDTH = 960.dp
 private val CAROUSEL_SMALL_ITEM = 32.dp
 private val CAROUSEL_SPACING = 12.dp
-
-@Composable
-private fun LastfmHintCard(
-    title: String,
-    bodyText: String,
-    artistName: String,
-) {
-    val uriHandler = LocalUriHandler.current
-    val lastfmUrl = LastFM.artistPageUrl(artistName)
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = bodyText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(
-                onClick = {
-                    runCatching { uriHandler.openUri(lastfmUrl) }
-                        .onFailure { Logger.w(TAG, "unable to open Last.fm profile", it) }
-                },
-                modifier = Modifier.align(Alignment.End),
-                shapes = ButtonDefaults.shapes(),
-            ) {
-                Text(stringResource(Res.string.lastfm_link_text))
-            }
-        }
-    }
-}

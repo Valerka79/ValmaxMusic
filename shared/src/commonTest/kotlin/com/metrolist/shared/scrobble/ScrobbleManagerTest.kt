@@ -3,7 +3,6 @@ package com.metrolist.shared.scrobble
 import androidx.compose.runtime.snapshots.Snapshot
 import com.metrolist.shared.api.ScrobbleApiException
 import com.metrolist.shared.api.ScrobbleFailureDisposition
-import com.metrolist.shared.api.lastfm.LastFM
 import com.metrolist.shared.db.daos.PendingScrobbleDao
 import com.metrolist.shared.deviceconnect.DcScrobbleSession
 import com.metrolist.shared.model.ArtistTiny
@@ -44,8 +43,8 @@ class ScrobbleManagerTest {
     @Test
     fun transientRetryStillReschedulesAnUnchangedPendingSubmission() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "listener", "token")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "listener", "token")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val original = pending("retry", account.provider, account.account)
             PendingScrobbleStore.upsert(original)
             testManager(account, mutableListOf(), submissionResult = Result.failure(IllegalStateException("offline")))
@@ -56,59 +55,15 @@ class ScrobbleManagerTest {
             assertEquals(original, updated.copy(attemptCount = original.attemptCount, nextAttemptAtMs = original.nextAttemptAtMs))
         }
 
-    @Test
-    fun expiredLastFmSessionHoldsPlaysUntilTheSameAccountSignsInAgain() =
-        runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "listener", "old-key-session")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
-            val held = pending("held", account.provider, account.account)
-            PendingScrobbleStore.upsert(held)
-            val sends = mutableListOf<String>()
-            val invalidSession =
-                ScrobbleApiException("Invalid session key", ScrobbleFailureDisposition.AUTHENTICATION, apiErrorCode = 9)
-            val manager = testManager(account, sends, submissionResult = Result.failure(invalidSession))
-            val notifications = mutableListOf<Boolean>()
-            ScrobbleSessions.onLastFmSessionExpiredChanged = { notifications += it }
-
-            try {
-                manager.retryPendingScrobblesForTest()
-                assertTrue(Settings.shared.lastFmSessionExpired)
-                assertTrue(ScrobbleSessions.showLastFmExpiredNotice)
-                assertEquals(listOf(held), PendingScrobbleStore.all())
-                manager.retryPendingScrobblesForTest()
-                assertEquals(listOf("held"), sends, "Expired sessions must not be retried")
-                assertEquals(listOf(true), notifications, "The expiry must notify once")
-
-                ScrobbleSessions.dismissLastFmExpiredNotice()
-                ScrobbleSessions.restorePersistedAccounts()
-                assertTrue(ScrobbleSessions.showLastFmExpiredNotice, "A restart must show the notice again while expired")
-
-                ScrobbleSessions.connectLastFm(account.account, "new-key-session")
-                assertFalse(Settings.shared.lastFmSessionExpired)
-                assertFalse(ScrobbleSessions.showLastFmExpiredNotice)
-                assertEquals(listOf(true, false), notifications)
-                assertEquals(listOf(held), PendingScrobbleStore.all())
-            } finally {
-                ScrobbleSessions.onLastFmSessionExpiredChanged = null
-            }
-
-            Settings.shared.lastFmSessionExpired = true
-            ScrobbleSessions.connectLastFm("another-listener", "session")
-            assertTrue(PendingScrobbleStore.all().isEmpty(), "Another account must not inherit held plays")
-        }
-
     private fun checkAccountChangeDuringRetry(
         reconnect: Boolean,
         sameCredential: Boolean = false,
     ) = runTest {
-        for (provider in ScrobbleProvider.entries) {
+        for (provider in listOf(ScrobbleProvider.LISTEN_BRAINZ)) {
             val account = ScrobbleAccount(provider, "listener", "old-token")
 
             suspend fun connect(credential: String) {
-                when (provider) {
-                    ScrobbleProvider.LAST_FM -> ScrobbleSessions.connectLastFm(account.account, credential)
-                    ScrobbleProvider.LISTEN_BRAINZ -> ScrobbleSessions.connectListenBrainz(account.account, credential)
-                }
+                ScrobbleSessions.connectListenBrainz(account.account, credential)
             }
             connect(account.credential)
             PendingScrobbleStore.upsert(pending("retry-$provider", provider, account.account))
@@ -140,8 +95,8 @@ class ScrobbleManagerTest {
     @Test
     fun consecutiveCommittedOccurrencesSubmitSeparatelyButRecoveryKeepsTheListen() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "account", "token")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "account", "token")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val submitted = mutableListOf<Long>()
             val nowPlaying = mutableListOf<String>()
             val manager =
@@ -177,8 +132,8 @@ class ScrobbleManagerTest {
     @Test
     fun resolvedDurationReschedulesTheOriginalListenWithoutCountingPauses() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "account", "token")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "account", "token")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val submitted = mutableListOf<Pair<Long, Long?>>()
             val manager =
                 ScrobbleManager(
@@ -223,8 +178,8 @@ class ScrobbleManagerTest {
     @Test
     fun retrySchedulingRecoversAfterStorageReadFailure() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "account", "token")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "account", "token")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val backing = MemoryPendingScrobbleDao()
             var reads = 0
             PendingScrobbleStore.daoForTest =
@@ -288,12 +243,11 @@ class ScrobbleManagerTest {
         }
 
     @Test
-    fun persistenceIsDispatchedAndBatchesDestinationsBeforeShutdown() =
+    fun persistenceIsDispatchedBeforeShutdown() =
         runTest {
-            ScrobbleSessions.connectLastFm("last", "token")
             ScrobbleSessions.connectListenBrainz("brainz", "token")
             val accounts =
-                listOfNotNull(ScrobbleSessions.current(ScrobbleProvider.LAST_FM), ScrobbleSessions.current(ScrobbleProvider.LISTEN_BRAINZ))
+                listOfNotNull(ScrobbleSessions.current(ScrobbleProvider.LISTEN_BRAINZ))
             val serviceJob = Job()
             val revision = PendingScrobbleStore.changes.value
             var submitted = false
@@ -321,7 +275,7 @@ class ScrobbleManagerTest {
     @Test
     fun pendingQueueRetainsMoreThanTwoHundredPlaysAndRetryUpdates() =
         runTest {
-            val plays = (0..250).map { pending("play-$it", ScrobbleProvider.LAST_FM, "account") }
+            val plays = (0..250).map { pending("play-$it", ScrobbleProvider.LISTEN_BRAINZ, "account") }
             plays.forEach { PendingScrobbleStore.enqueue(it) }
             PendingScrobbleStore.upsert(plays.first().copy(attemptCount = 2))
             assertEquals(plays.map { it.id }.toSet(), PendingScrobbleStore.all().map { it.id }.toSet())
@@ -329,9 +283,8 @@ class ScrobbleManagerTest {
         }
 
     @Test
-    fun retriesKeepDisabledProvidersPendingUntilReenabled() =
+    fun retriesPreserveRetiredProviderWhileListenBrainzResumes() =
         runTest {
-            ScrobbleSessions.connectLastFm("last", "test")
             ScrobbleSessions.connectListenBrainz("brainz", "test")
             val last = pending("last-play", ScrobbleProvider.LAST_FM, "last")
             val brainz = pending("brainz-play", ScrobbleProvider.LISTEN_BRAINZ, "brainz")
@@ -349,20 +302,14 @@ class ScrobbleManagerTest {
                     },
                     persistenceDispatcher = StandardTestDispatcher(testScheduler),
                 )
-            Settings.shared.lastFmEnabled = false
             Settings.shared.listenBrainzEnabled = false
             manager.retryPendingScrobblesForTest()
             assertTrue(sends.isEmpty())
             assertEquals(2, PendingScrobbleStore.all().size)
-            Settings.shared.lastFmEnabled = true
-            Settings.shared.lastFmActivityEnabled = false
-            manager.retryPendingScrobblesForTest()
-            assertTrue(sends.isEmpty())
-            Settings.shared.lastFmActivityEnabled = true
             Settings.shared.listenBrainzEnabled = true
             manager.retryPendingScrobblesForTest()
-            assertEquals(listOf(last.track, brainz.track), sends)
-            assertTrue(PendingScrobbleStore.all().isEmpty())
+            assertEquals(listOf(brainz.track), sends)
+            assertEquals(listOf(last), PendingScrobbleStore.all())
         }
 
     @Test
@@ -370,8 +317,8 @@ class ScrobbleManagerTest {
         runTest {
             var wallClock = 100_000L
             val timestamps = mutableListOf<Long>()
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "user", "test")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "user", "test")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val manager =
                 ScrobbleManager(
                     backgroundScope,
@@ -418,7 +365,7 @@ class ScrobbleManagerTest {
             runCurrent()
             manager.onSongStart(song())
             advanceTimeBy(4000)
-            ScrobbleSessions.connectLastFm("user", "test")
+            ScrobbleSessions.connectListenBrainz("user", "test")
             Snapshot.sendApplyNotifications()
             runCurrent()
             assertEquals(1, nowPlaying)
@@ -448,8 +395,8 @@ class ScrobbleManagerTest {
     @Test
     fun emptyRetryQueueParksAndNewWorkUsesItsDeadline() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "account", "token")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "account", "token")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             var clockReads = 0
             var sends = 0
             ScrobbleManager(
@@ -496,8 +443,8 @@ class ScrobbleManagerTest {
     @Test
     fun qualifiedScrobbleSurvivesShutdownDuringSubmission() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "account", "token")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "account", "token")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val serviceJob = Job()
             val serviceScope = CoroutineScope(coroutineContext + serviceJob)
             val started = CompletableDeferred<Unit>()
@@ -538,8 +485,8 @@ class ScrobbleManagerTest {
     @Test
     fun pausedTimeIsNotCountedWhenSongStops() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "fake", "credential")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "fake", "credential")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val sends = mutableListOf<String>()
             var now = 1_000L
             val manager =
@@ -604,8 +551,8 @@ class ScrobbleManagerTest {
     @Test
     fun overlapFinalizesOutgoingThresholdWithoutReplacingIncomingSession() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "fake", "credential")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "fake", "credential")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val sends = mutableListOf<String>()
             var now = 1_000L
             val manager =
@@ -671,8 +618,8 @@ class ScrobbleManagerTest {
     @Test
     fun changingSongWhilePlayingStartsNextScrobbleWithoutCountingPausedTime() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "fake", "credential")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "fake", "credential")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val sends = mutableListOf<String>()
             var now = 1_000L
             val manager =
@@ -712,8 +659,8 @@ class ScrobbleManagerTest {
     @Test
     fun scrobblesCreditOnlyThePrimaryArtist() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "fake", "credential")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "fake", "credential")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val artists = mutableListOf<String>()
             var now = 1_000L
             val manager =
@@ -782,8 +729,8 @@ class ScrobbleManagerTest {
     @Test
     fun promotionImportsFinalCompletedSnapshotWithoutResending() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "fake", "credential")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "fake", "credential")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val sends = mutableListOf<String>()
             val track = song()
             val manager = testManager(account, sends)
@@ -800,8 +747,8 @@ class ScrobbleManagerTest {
     @Test
     fun returningStandaloneWaitsForInFlightSubmissionInsteadOfResending() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "fake", "credential")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "fake", "credential")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val sends = mutableListOf<String>()
             val submissionGate = CompletableDeferred<Unit>()
             val owner = testManager(account, sends, submissionGate)
@@ -825,8 +772,8 @@ class ScrobbleManagerTest {
     @Test
     fun failedSubmissionIsPersistedAfterDemotion() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "fake", "credential")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "fake", "credential")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val sends = mutableListOf<String>()
             val submissionGate = CompletableDeferred<Unit>()
             val manager =
@@ -849,47 +796,40 @@ class ScrobbleManagerTest {
         }
 
     @Test
-    fun lastFmAuthenticationFailureLeavesAllAccountsIntact() =
+    fun listenBrainzAuthenticationFailurePreservesYouTubeAccount() =
         runTest {
-            val lastFm = ScrobbleAccount(ScrobbleProvider.LAST_FM, "lastfm-user", "expired-session")
-            val listenBrainz = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "listenbrainz-user", "valid-token")
-            val submissions = mutableListOf<String>()
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "listener", "token")
             Settings.shared.innerTubeCookie = "SAPISID=youtube-session"
-            ScrobbleSessions.connectLastFm(lastFm.account, lastFm.credential)
-            ScrobbleSessions.connectListenBrainz(listenBrainz.account, listenBrainz.credential)
-            val manager =
-                testManager(
-                    lastFm,
-                    submissions,
-                    submissionResult =
-                        Result.failure(
-                            ScrobbleApiException(
-                                "expired",
-                                ScrobbleFailureDisposition.AUTHENTICATION,
-                            ),
-                        ),
-                )
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
+            val entry = pending("expired", account.provider, account.account)
+            PendingScrobbleStore.upsert(entry)
+            val submissions = mutableListOf<String>()
 
-            manager.onSongStart(song())
-            runCurrent()
+            testManager(
+                account,
+                submissions,
+                submissionResult = Result.failure(
+                    ScrobbleApiException("expired", ScrobbleFailureDisposition.AUTHENTICATION),
+                ),
+            ).retryPendingScrobblesForTest()
 
-            assertEquals(lastFm, ScrobbleSessions.current(ScrobbleProvider.LAST_FM))
-            assertEquals(listenBrainz, ScrobbleSessions.current(ScrobbleProvider.LISTEN_BRAINZ))
+            assertEquals(listOf(entry.track), submissions)
+            assertEquals(account, ScrobbleSessions.current(account.provider))
             assertEquals("SAPISID=youtube-session", Settings.shared.innerTubeCookie)
         }
 
     @Test
     fun nowPlayingAuthenticationFailureKeepsTheAccount() =
         runTest {
-            val lastFm = ScrobbleAccount(ScrobbleProvider.LAST_FM, "lastfm-user", "expired-session")
-            ScrobbleSessions.connectLastFm(lastFm.account, lastFm.credential)
+            val listenBrainz = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "listenbrainz-user", "expired-session")
+            ScrobbleSessions.connectListenBrainz(listenBrainz.account, listenBrainz.credential)
             val attempted = CompletableDeferred<Unit>()
             val manager =
                 ScrobbleManager(
                     scope = this,
                     clock = { 1_000L },
                     startRetryLoop = false,
-                    accountsOverride = { nowPlaying -> if (nowPlaying) listOf(lastFm) else emptyList() },
+                    accountsOverride = { nowPlaying -> if (nowPlaying) listOf(listenBrainz) else emptyList() },
                     nowPlayingOverride = { _, _ ->
                         attempted.complete(Unit)
                         Result.failure(
@@ -905,20 +845,20 @@ class ScrobbleManagerTest {
             manager.onSongStart(song())
             attempted.await()
 
-            assertEquals(lastFm, ScrobbleSessions.current(ScrobbleProvider.LAST_FM))
+            assertEquals(listenBrainz, ScrobbleSessions.current(ScrobbleProvider.LISTEN_BRAINZ))
         }
 
     @Test
     fun retryAuthenticationFailureDropsOnlyTheFailedSubmission() =
         runTest {
-            val lastFm = ScrobbleAccount(ScrobbleProvider.LAST_FM, "lastfm-user", "expired-session")
-            ScrobbleSessions.connectLastFm(lastFm.account, lastFm.credential)
-            val pending = pending("expired", lastFm.provider, lastFm.account)
+            val listenBrainz = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "listenbrainz-user", "expired-session")
+            ScrobbleSessions.connectListenBrainz(listenBrainz.account, listenBrainz.credential)
+            val pending = pending("expired", listenBrainz.provider, listenBrainz.account)
             PendingScrobbleStore.upsert(pending)
             val submissions = mutableListOf<String>()
 
             testManager(
-                lastFm,
+                listenBrainz,
                 submissions,
                 submissionResult =
                     Result.failure(
@@ -930,34 +870,22 @@ class ScrobbleManagerTest {
             ).retryPendingScrobblesForTest()
 
             assertEquals(listOf(pending.track), submissions)
-            assertEquals(lastFm, ScrobbleSessions.current(ScrobbleProvider.LAST_FM))
+            assertEquals(listenBrainz, ScrobbleSessions.current(ScrobbleProvider.LISTEN_BRAINZ))
             assertEquals(emptyList(), PendingScrobbleStore.all())
         }
 
     @Test
     fun retrySkipsMismatchedAccountAndContinuesOtherEntries() =
         runTest {
-            val lastFm = ScrobbleAccount(ScrobbleProvider.LAST_FM, "current", "credential")
-            val listenBrainz = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "valid", "token")
-            ScrobbleSessions.connectLastFm(lastFm.account, lastFm.credential)
-            ScrobbleSessions.connectListenBrainz(listenBrainz.account, listenBrainz.credential)
-            val mismatched = pending("stale", lastFm.provider, "former")
-            val valid = pending("valid", listenBrainz.provider, listenBrainz.account)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "valid", "token")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
+            val mismatched = pending("stale", account.provider, "former")
+            val valid = pending("valid", account.provider, account.account)
             PendingScrobbleStore.upsert(mismatched)
             PendingScrobbleStore.upsert(valid)
             val sends = mutableListOf<String>()
 
-            ScrobbleManager(
-                this,
-                { 1000L },
-                startRetryLoop = false,
-                accountsOverride = { listOf(lastFm, listenBrainz) },
-                submitOverride = { _, _, track, _, _, _, _ ->
-                    sends += track
-                    Result.success(Unit)
-                },
-                persistenceDispatcher = StandardTestDispatcher(testScheduler),
-            ).retryPendingScrobblesForTest()
+            testManager(account, sends).retryPendingScrobblesForTest()
 
             assertEquals(listOf(valid.track), sends)
             assertEquals(listOf(mismatched), PendingScrobbleStore.all())
@@ -966,8 +894,8 @@ class ScrobbleManagerTest {
     @Test
     fun importingNewPlaybackClearsOldInFlightState() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "fake", "credential")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "fake", "credential")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val sends = mutableListOf<String>()
             val submissionGate = CompletableDeferred<Unit>()
             val manager = testManager(account, sends, submissionGate)
@@ -991,8 +919,8 @@ class ScrobbleManagerTest {
     @Test
     fun followerDoesNotRetryPersistedScrobblesButStandaloneDoes() =
         runTest {
-            val account = ScrobbleAccount(ScrobbleProvider.LAST_FM, "fake", "credential")
-            ScrobbleSessions.connectLastFm(account.account, account.credential)
+            val account = ScrobbleAccount(ScrobbleProvider.LISTEN_BRAINZ, "fake", "credential")
+            ScrobbleSessions.connectListenBrainz(account.account, account.credential)
             val pending =
                 PendingScrobble(
                     id = "pending",
@@ -1024,15 +952,14 @@ class ScrobbleManagerTest {
         }
 
     @Test
-    fun persistedLastFmSessionIsRestoredAfterProcessRestart() {
-        Settings.shared.lastFmUsername = "user"
-        Settings.shared.lastFmSession = "session"
-        LastFM.sessionKey = null
+    fun persistedListenBrainzSessionIsRestoredAfterProcessRestart() {
+        Settings.shared.listenBrainzUsername = "user"
+        Settings.shared.listenBrainzToken = "token"
 
         ScrobbleSessions.restorePersistedAccounts()
 
-        assertEquals("session", LastFM.sessionKey)
-        assertEquals("user", ScrobbleSessions.current(ScrobbleProvider.LAST_FM)?.account)
+        assertEquals("token", ScrobbleSessions.current(ScrobbleProvider.LISTEN_BRAINZ)?.credential)
+        assertEquals("user", ScrobbleSessions.current(ScrobbleProvider.LISTEN_BRAINZ)?.account)
     }
 
     @Test

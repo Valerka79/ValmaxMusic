@@ -3,34 +3,63 @@ package com.metrolist.shared.settings
 import com.russhwolf.settings.MapSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 class LegacyV13AccountSettingsTest {
     @Test
-    fun migratesLegacyLastFmAccountKeys() {
-        val backing =
-            MapSettings(
-                "lastfmUsername" to "listener",
-                "lastfmSession" to "session-key",
-            )
-        val settings = Settings(backing)
+    fun removesRetiredLastFmAccounts() {
+        for (version in listOf(0, 14)) {
+            val backing =
+                MapSettings(
+                    "settingsMigrationVersion" to version,
+                    "lastfmUsername" to "legacy",
+                    "lastfmSession" to "legacy-session",
+                    "lastFmUsername" to "current",
+                    "lastFmSession" to "current-session",
+                    "listenBrainzToken" to "preserved",
+                )
 
-        settings.migrateLegacyV13AccountSettings()
+            val settings = Settings(backing)
 
-        assertEquals("listener", settings.lastFmUsername)
-        assertEquals("session-key", settings.lastFmSession)
+            assertFalse(backing.hasKey("lastfmUsername"))
+            assertFalse(backing.hasKey("lastfmSession"))
+            assertFalse(backing.hasKey("lastFmUsername"))
+            assertFalse(backing.hasKey("lastFmSession"))
+            assertEquals("preserved", settings.listenBrainzToken)
+        }
     }
 
     @Test
-    fun keepsExistingKmpAccountValues() {
-        val backing =
-            MapSettings(
-                "lastfmUsername" to "legacy",
-                "lastFmUsername" to "current",
-            )
+    fun acceptsOldBackupWithoutRestoringLastFm() {
+        val backing = MapSettings()
         val settings = Settings(backing)
+        val retired =
+            listOf(
+                PortableSetting("lastFmUsername", SettingType.STRING, "listener"),
+                PortableSetting("lastFmSession", SettingType.STRING, "session"),
+                PortableSetting("lastFmDelayPercent", SettingType.FLOAT, "0.5"),
+                PortableSetting("lastFmMinDuration", SettingType.INT, "30"),
+                PortableSetting("lastFmMaxDelay", SettingType.INT, "180"),
+            )
 
-        settings.migrateLegacyV13AccountSettings()
+        val backup =
+            PortableSettings(
+                entries =
+                    retired + PortableSetting(
+                        "listenBrainzToken",
+                        SettingType.STRING,
+                        "preserved",
+                    ),
+            )
 
-        assertEquals("current", settings.lastFmUsername)
+        settings.importBackupSettings(backup)
+
+        retired.forEach { assertFalse(backing.hasKey(it.key)) }
+        assertEquals("preserved", settings.listenBrainzToken)
+        assertFalse(
+            settings.exportBackupSettings().entries.any {
+                it.key.startsWith("lastfm", ignoreCase = true)
+            },
+        )
     }
 }

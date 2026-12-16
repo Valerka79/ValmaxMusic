@@ -247,15 +247,6 @@ class Settings(
         )
     }
 
-    fun migrateLegacyV13AccountSettings() {
-        if (lastFmUsername.isBlank()) {
-            lastFmUsername = settings.getString("lastfmUsername", "")
-        }
-        if (lastFmSession.isBlank()) {
-            lastFmSession = settings.getString("lastfmSession", "")
-        }
-    }
-
     private var sleepTimerDefaultMinutes by preference(SleepTimerDefaultMinutesKey, 15)
     private var sleepTimerDefaultFinishCurrentSong by preference(SleepTimerDefaultFinishCurrentSongKey, false)
     private var sleepTimerDefaultFadeOut by preference(SleepTimerDefaultFadeOutKey, false)
@@ -609,23 +600,9 @@ class Settings(
     var blockScreenshots by preference(false)
     var keepScreenOnMode by preference(KeepScreenOnMode.NEVER)
 
-    var lastFmUsername by preference("")
-    var lastFmSession by preference("")
-    var lastFmSessionExpired by preference(false)
-    var lastFmEnabled by preference(true)
-    var lastFmUseNowPlaying by preference(true)
-    var lastFmShowFriends by preference(true)
-    var lastFmActivityEnabled by preference(true)
-    var lastFmFriendsCacheUser by preference("")
-    var lastFmFriendsCacheJson by preference("")
-    var lastFmDelayPercent by preference(0.5f)
-    var lastFmMinDuration by preference(30)
-    var lastFmMaxDelay by preference(180)
     var artistBannerSource by preference("YOUTUBE")
     var artistIconSource by preference("YOUTUBE")
     var artistCustomBannersJson by preference("{}")
-    var lastFmArtistCacheJson by preference(LastFmArtistCacheJsonKey, "{}")
-    var lastFmPhotoCacheJson by preference(LastFmPhotoCacheJsonKey, "{}")
 
     var listenBrainzToken by preference("")
     var listenBrainzUsername by preference("")
@@ -1308,6 +1285,7 @@ class Settings(
                     "listenTogetherPairedRoomCode",
                     "deviceConnectPairedDevices",
                     "spotifySession",
+                    "lastFmSession",
                     LyricsOpenRouterOAuthSessionKey,
                     DiscordPendingAuthSessionKey,
                     "discordAccessToken",
@@ -1418,6 +1396,20 @@ internal val retiredPortableSettingTypes =
         "enableAppleMusicArtwork" to SettingType.BOOLEAN,
         "appleMusicArtworkCacheJson" to SettingType.STRING,
         "showArtistPhotos" to SettingType.BOOLEAN,
+        "lastFmUsername" to SettingType.STRING,
+        "lastFmSession" to SettingType.STRING,
+        "lastFmDelayPercent" to SettingType.FLOAT,
+        "lastFmMinDuration" to SettingType.INT,
+        "lastFmMaxDelay" to SettingType.INT,
+        "lastFmUseNowPlaying" to SettingType.BOOLEAN,
+        "lastFmShowFriends" to SettingType.BOOLEAN,
+        "lastFmFriendsCacheUser" to SettingType.STRING,
+        "lastFmFriendsCacheJson" to SettingType.STRING,
+        LastFmArtistCacheJsonKey to SettingType.STRING,
+        LastFmPhotoCacheJsonKey to SettingType.STRING,
+        "lastFmEnabled" to SettingType.BOOLEAN,
+        "lastFmActivityEnabled" to SettingType.BOOLEAN,
+        "lastFmSessionExpired" to SettingType.BOOLEAN,
         "lastFmPhotoAutoCycle" to SettingType.BOOLEAN,
         "lastFmPhotoCycleInterval" to SettingType.FLOAT,
         "artistLastFmPhotosJson" to SettingType.STRING,

@@ -104,7 +104,7 @@ import com.metrolist.shared.ui.screens.playlistOrderControlsText
 import com.metrolist.shared.ui.selection.rememberSelectionState
 import com.metrolist.shared.utils.Logger
 import com.metrolist.shared.utils.ShareUrls
-import com.metrolist.shared.viewmodels.AboutArtistViewModel
+import com.metrolist.shared.viewmodels.AboutArtistUiState
 import com.metrolist.shared.viewmodels.ArtistSubscriptionState
 import com.metrolist.shared.viewmodels.PlaylistPageLoader
 import com.metrolist.shared.viewmodels.artistCatalogTitles
@@ -1027,12 +1027,7 @@ internal fun MobileAboutArtistScreen(
     onBack: () -> Unit,
     bottomContentPadding: Dp = 0.dp,
 ) {
-    val scope = rememberCoroutineScope()
-    val viewModel = remember(route.artist.id) { AboutArtistViewModel(route.artist.id, route.artist.title, scope) }
-    val uiState by viewModel.uiState.collectAsState()
-    LaunchedEffect(viewModel, Settings.shared.lastResolvedContentLanguage) {
-        viewModel.load(route.catalogTitles)
-    }
+    val uiState = AboutArtistUiState(isLoading = false)
     AboutArtistContent(
         artistName = route.artist.title,
         info = route.artist,

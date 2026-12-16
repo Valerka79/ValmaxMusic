@@ -24,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,9 +40,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.metrolist.shared.api.lastfm.LastFM
-import com.metrolist.shared.api.lastfm.LastFmLoginFailure
-import com.metrolist.shared.api.lastfm.lastFmLoginFailure
 import com.metrolist.shared.api.listenbrainz.ListenBrainz
 import com.metrolist.shared.generated.resources.*
 import com.metrolist.shared.listentogether.ListenTogetherManager
@@ -54,13 +50,10 @@ import com.metrolist.shared.state.GlobalYouTube
 import com.metrolist.shared.ui.components.AlertDialog
 import com.metrolist.shared.ui.components.PopupContent
 import com.metrolist.shared.ui.icons.MetrolistIcons
-import com.metrolist.shared.ui.icons.MetrolistIconsBrand
 import com.metrolist.shared.ui.mobile.MobileListenTogetherScreen
 import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.roundToInt
 
 data class SharedIntegrationsHost(
     val platform: SettingsPlatform,
@@ -77,7 +70,6 @@ data class SharedIntegrationsHost(
 )
 
 private enum class ScrobbleLoginProvider {
-    LAST_FM,
     LISTEN_BRAINZ,
 }
 
@@ -113,7 +105,8 @@ fun SharedIntegrationsScreen(
             bottomContentPadding = host.bottomContentPadding,
             initialPage = host.initialPage?.takeUnless {
                 it == SettingsPageId.LISTEN_TOGETHER ||
-                    it == SettingsPageId.DISCORD
+                    it == SettingsPageId.DISCORD ||
+                    it == SettingsPageId.LAST_FM
             },
             singlePane = true,
             externalPages = setOf(SettingsPageId.LISTEN_TOGETHER),
@@ -166,117 +159,7 @@ private fun buildIntegrationsRegistry(
 ): SettingsUiRegistry {
     val settings = Settings.shared
     val builder = SettingsUiRegistryBuilder()
-    val lastFmAccount = ScrobbleSessions.current(ScrobbleProvider.LAST_FM)
     val listenBrainzAccount = ScrobbleSessions.current(ScrobbleProvider.LISTEN_BRAINZ)
-    builder.page(
-        id = SettingsPageId.LAST_FM,
-        title = stringResource(Res.string.brand_lastfm),
-        subtitle =
-            settingsPageSubtitle(
-                stringResource(Res.string.settings_lastfm_overview),
-                integrationStatus(settings.lastFmEnabled, lastFmAccount?.account, requiresAccount = true),
-            ),
-        icon = MetrolistIconsBrand.LastFm,
-        tone = SettingsTone.ROSE,
-    ) {
-        group("lastFmMaster", "") {
-            mainSwitch(
-                id = "lastFmEnabled",
-                title = stringResource(Res.string.scrobble_enable),
-                checked = settings.lastFmEnabled,
-                description = stringResource(Res.string.lastfm_enable_description),
-            ) { settings.lastFmEnabled = it }
-        }
-        group("lastFmAccount", stringResource(Res.string.account), enabled = settings.lastFmEnabled) {
-            if (lastFmAccount == null) {
-                action(
-                    id = "lastFmLogin",
-                    title = stringResource(Res.string.lastfm_connect_account),
-                    description = stringResource(Res.string.lastfm_connect_description),
-                ) { onOpenLogin(ScrobbleLoginProvider.LAST_FM) }
-            } else {
-                if (settings.lastFmSessionExpired) {
-                    action(
-                        id = "lastFmReauth",
-                        title = stringResource(Res.string.lastfm_session_expired),
-                        description = stringResource(Res.string.lastfm_session_expired_description),
-                    ) { onOpenLogin(ScrobbleLoginProvider.LAST_FM) }
-                }
-                action(
-                    id = "lastFmLogout",
-                    title = stringResource(Res.string.lastfm_logged_in_as, lastFmAccount.account),
-                    description = stringResource(Res.string.scrobble_tap_to_disconnect),
-                    valueLabel = stringResource(Res.string.logout),
-                    confirmationMessage = stringResource(Res.string.account_logout_confirm),
-                ) { onDisconnectScrobble(ScrobbleProvider.LAST_FM) }
-            }
-        }
-        group(
-            "lastFmScrobbling",
-            stringResource(Res.string.settings),
-            enabled = settings.lastFmEnabled && lastFmAccount != null,
-        ) {
-            switch(
-                id = "lastFmNowPlaying",
-                title = stringResource(Res.string.scrobble_now_playing),
-                description = stringResource(Res.string.lastfm_now_playing_description),
-                checked = settings.lastFmUseNowPlaying,
-                enabled = settings.lastFmEnabled && lastFmAccount != null,
-            ) { settings.lastFmUseNowPlaying = it }
-        }
-        group(
-            "lastFmSensitivity",
-            stringResource(Res.string.advanced),
-            enabled =
-                settings.lastFmEnabled && lastFmAccount != null,
-        ) {
-            slider(
-                id = "lastFmDelay",
-                title = stringResource(Res.string.scrobble_delay),
-                description = stringResource(Res.string.scrobble_delay_description),
-                valueLabel =
-                    stringResource(
-                        Res.string.lastfm_scrobble_percentage,
-                        (settings.lastFmDelayPercent * 100).roundToInt(),
-                        stringResource(Res.string.percent_symbol),
-                    ),
-                value = settings.lastFmDelayPercent,
-                range = 0.1f..1f,
-                steps = 89,
-                enabled = settings.lastFmEnabled && lastFmAccount != null,
-                valueFormatter = {
-                    stringResource(
-                        Res.string.lastfm_scrobble_percentage,
-                        (it * 100).roundToInt(),
-                        stringResource(Res.string.percent_symbol),
-                    )
-                },
-            ) { settings.lastFmDelayPercent = it }
-            slider(
-                id = "lastFmMinDuration",
-                title = stringResource(Res.string.minimum_song_duration),
-                description = stringResource(Res.string.scrobble_min_duration_description),
-                valueLabel = pluralStringResource(Res.plurals.seconds, settings.lastFmMinDuration, settings.lastFmMinDuration),
-                value = settings.lastFmMinDuration.toFloat(),
-                range = 10f..600f,
-                steps = 589,
-                enabled = settings.lastFmEnabled && lastFmAccount != null,
-                valueFormatter = { pluralStringResource(Res.plurals.seconds, it.toInt(), it.toInt()) },
-            ) { settings.lastFmMinDuration = it.toInt() }
-            slider(
-                id = "lastFmMaxDelay",
-                title = stringResource(Res.string.scrobble_max_delay),
-                description = stringResource(Res.string.scrobble_max_delay_description),
-                valueLabel = pluralStringResource(Res.plurals.seconds, settings.lastFmMaxDelay, settings.lastFmMaxDelay),
-                value = settings.lastFmMaxDelay.toFloat(),
-                range = 30f..600f,
-                steps = 569,
-                enabled = settings.lastFmEnabled && lastFmAccount != null,
-                valueFormatter = { pluralStringResource(Res.plurals.seconds, it.toInt(), it.toInt()) },
-            ) { settings.lastFmMaxDelay = it.toInt() }
-        }
-    }
-
     builder.page(
         id = SettingsPageId.LISTEN_BRAINZ,
         title = stringResource(Res.string.brand_listenbrainz),
@@ -355,7 +238,6 @@ private fun buildIntegrationsRegistry(
     builder.rootGroup(
         stringResource(Res.string.integrations),
         *listOfNotNull(
-            SettingsPageId.LAST_FM,
             SettingsPageId.LISTEN_BRAINZ,
             SettingsPageId.DEVICE_CONNECT.takeIf { host.deviceConnect != null },
             SettingsPageId.LISTEN_TOGETHER.takeIf { host.listenTogetherManager != null || host.onOpenListenTogether != null },
@@ -385,16 +267,10 @@ private fun ScrobbleLoginDialog(
     onConnected: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var username by remember(provider) { mutableStateOf("") }
     val credentialState = remember(provider) { TextFieldState("") }
     val credential = credentialState.text.toString()
     var connecting by remember(provider) { mutableStateOf(false) }
     var error by remember(provider) { mutableStateOf<String?>(null) }
-    val isLastFm = provider == ScrobbleLoginProvider.LAST_FM
-    val invalidLastFm = stringResource(Res.string.lastfm_invalid_credentials)
-    val lastFmConnectionFailed = stringResource(Res.string.scrobble_connection_failed)
-    val lastFmServiceError = stringResource(Res.string.lastfm_service_error)
-    val invalidLastFmSession = stringResource(Res.string.lastfm_login_session_invalid)
     val listenBrainzFailed = stringResource(Res.string.listenbrainz_connect_failed)
 
     AlertDialog(
@@ -402,23 +278,12 @@ private fun ScrobbleLoginDialog(
         title = {
             Text(
                 stringResource(
-                    if (isLastFm) Res.string.lastfm_connect_title else Res.string.listenbrainz_connect_title,
+                    Res.string.listenbrainz_connect_title,
                 ),
             )
         },
         text = {
             Column(modifier = Modifier.width(IntrinsicSize.Min), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (isLastFm) {
-                    OutlinedTextField(
-                        value = username,
-                        modifier = Modifier.semantics { contentType = ContentType.Username },
-                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                        onValueChange = { username = it },
-                        label = { Text(stringResource(Res.string.username)) },
-                        singleLine = true,
-                        enabled = !connecting,
-                    )
-                }
                 OutlinedSecureTextField(
                     state = credentialState,
                     modifier = Modifier.semantics { contentType = ContentType.Password },
@@ -426,28 +291,22 @@ private fun ScrobbleLoginDialog(
                     label = {
                         Text(
                             stringResource(
-                                if (isLastFm) Res.string.password else Res.string.listenbrainz_user_token,
+                                Res.string.listenbrainz_user_token,
                             ),
                         )
                     },
                     enabled = !connecting,
                     textObfuscationMode = TextObfuscationMode.Hidden,
                 )
-                if (!isLastFm) {
-                    TextButton(onClick = { onOpenUrl("https://listenbrainz.org/settings/") }, shapes = ButtonDefaults.shapes()) {
-                        Text(stringResource(Res.string.listenbrainz_user_token))
-                        Spacer(Modifier.width(8.dp))
-                        Icon(MetrolistIcons.AutoMirrored.Filled.OpenInNew, stringResource(Res.string.open_website))
-                    }
+                TextButton(onClick = { onOpenUrl("https://listenbrainz.org/settings/") }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(Res.string.listenbrainz_user_token))
+                    Spacer(Modifier.width(8.dp))
+                    Icon(MetrolistIcons.AutoMirrored.Filled.OpenInNew, stringResource(Res.string.open_website))
                 }
                 TextButton(
                     onClick = {
                         onOpenUrl(
-                            if (isLastFm) {
-                                "https://www.last.fm/join"
-                            } else {
-                                "https://listenbrainz.org/login/musicbrainz/?login_hint=register"
-                            },
+                            "https://listenbrainz.org/login/musicbrainz/?login_hint=register",,
                         )
                     },
                     shapes = ButtonDefaults.shapes(),
@@ -461,40 +320,19 @@ private fun ScrobbleLoginDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !connecting && credential.isNotBlank() && (!isLastFm || username.isNotBlank()),
+                enabled = !connecting && credential.isNotBlank(),
                 onClick = {
                     connecting = true
                     error = null
                     scope.launch {
-                        if (isLastFm) {
-                            LastFM
-                                .getMobileSession(GlobalYouTube.client, username.trim(), credential)
-                                .onSuccess { response ->
-                                    val session = response.session
-                                    if (session == null) {
-                                        error = invalidLastFmSession
-                                    } else {
-                                        ScrobbleSessions.connectLastFm(session.name, session.key)
-                                        onConnected()
-                                    }
-                                }.onFailure {
-                                    error =
-                                        when (it.lastFmLoginFailure()) {
-                                            LastFmLoginFailure.INVALID_CREDENTIALS -> invalidLastFm
-                                            LastFmLoginFailure.CONNECTION -> lastFmConnectionFailed
-                                            LastFmLoginFailure.SERVICE -> lastFmServiceError
-                                        }
-                                }
-                        } else {
-                            ListenBrainz
-                                .validateToken(GlobalYouTube.client, credential.trim())
-                                .onSuccess { user ->
-                                    ScrobbleSessions.connectListenBrainz(user.username, credential.trim())
-                                    onConnected()
-                                }.onFailure {
-                                    error = listenBrainzFailed
-                                }
-                        }
+                        ListenBrainz
+                            .validateToken(GlobalYouTube.client, credential.trim())
+                            .onSuccess { user ->
+                                ScrobbleSessions.connectListenBrainz(user.username, credential.trim())
+                                onConnected()
+                            }.onFailure {
+                                error = listenBrainzFailed
+                            }
                         connecting = false
                     }
                 },

@@ -18,7 +18,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -48,7 +47,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -61,7 +59,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -86,7 +83,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -103,19 +99,11 @@ import coil3.request.SuccessResult
 import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Size
-import com.metrolist.shared.api.lastfm.LastFmPhotoCache
-import com.metrolist.shared.api.lastfm.LastFmPhotoDetails
-import com.metrolist.shared.api.lastfm.parsePhotoUploadDate
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.action_download
 import com.metrolist.shared.generated.resources.artist_photo_content_description
-import com.metrolist.shared.generated.resources.artist_photo_details_unavailable
 import com.metrolist.shared.generated.resources.artist_photo_open_original
 import com.metrolist.shared.generated.resources.artist_photo_position
-import com.metrolist.shared.generated.resources.artist_photo_uploaded
-import com.metrolist.shared.generated.resources.artist_photo_view_author
-import com.metrolist.shared.generated.resources.artist_photo_view_on_lastfm
-import com.metrolist.shared.generated.resources.brand_lastfm
 import com.metrolist.shared.generated.resources.close
 import com.metrolist.shared.generated.resources.error_occurred
 import com.metrolist.shared.generated.resources.next
@@ -135,12 +123,10 @@ import com.metrolist.shared.ui.navigation.acceptsInput
 import com.metrolist.shared.ui.navigation.blockInput
 import com.metrolist.shared.ui.navigation.expressiveNavigationElement
 import com.metrolist.shared.ui.navigation.rememberNavigationMotion
-import com.metrolist.shared.ui.statistics.StatisticsFormatter
 import com.metrolist.shared.ui.utils.LocalMouseScrollFactors
 import com.metrolist.shared.utils.Logger
 import com.metrolist.shared.viewmodels.ArtistPhoto
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -346,22 +332,6 @@ fun SharedTransitionScope.ArtistPhotoViewer(
         if (it == EnterExitState.Visible) 1f else 0f
     }
     val photo = photos.getOrNull(pagerState.currentPage) ?: return
-    var detailsVersion by remember { mutableIntStateOf(0) }
-    var loadedPage by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(photo.pageUrl, pagerState.isScrollInProgress) {
-        if (pagerState.isScrollInProgress) return@LaunchedEffect
-        val pageUrl = photo.pageUrl ?: return@LaunchedEffect
-        loadedPage = null
-        LastFmPhotoCache.shared.get(pageUrl)
-        loadedPage = pageUrl
-        detailsVersion++
-        delay(750)
-        for (index in listOf(pagerState.currentPage + 1, pagerState.currentPage - 1)) {
-            val neighborUrl = photos.getOrNull(index)?.pageUrl ?: continue
-            LastFmPhotoCache.shared.get(neighborUrl, prefetch = true)
-            detailsVersion++
-        }
-    }
     val settled = visibilityScope.transition.acceptsInput(EnterExitState.Visible)
     LaunchedEffect(photos, pagerState.currentPage) { onPageChange(pagerState.currentPage) }
     val scope = rememberCoroutineScope()
@@ -469,13 +439,10 @@ fun SharedTransitionScope.ArtistPhotoViewer(
                         )
                     },
             ) { displayedPhoto ->
-                val details = remember(displayedPhoto, detailsVersion) { displayedPhoto.pageUrl?.let(LastFmPhotoCache.shared::peek) }
                 PhotoDetailsSheet(
                     photo = displayedPhoto,
                     saving = savingPhotos[displayedPhoto.url] == true,
                     onSave = { save(displayedPhoto) },
-                    details = details,
-                    loading = displayedPhoto.pageUrl != null && details == null && loadedPage != displayedPhoto.pageUrl,
                     artistName = artistName,
                     actions = actions,
                 )
@@ -606,14 +573,11 @@ private fun ViewerPhoto(
 @Composable
 private fun PhotoDetailsSheet(
     photo: ArtistPhoto,
-    details: LastFmPhotoDetails?,
-    loading: Boolean,
     saving: Boolean,
     onSave: () -> Unit,
     artistName: String,
     actions: ArtistPhotoActions,
 ) {
-    val uriHandler = LocalUriHandler.current
     val scrollState = remember(photo.url) { ScrollState(0) }
 
     Surface(
@@ -623,79 +587,17 @@ private fun PhotoDetailsSheet(
     ) {
         Column(Modifier.verticalScroll(scrollState).navigationBarsPadding().padding(horizontal = 24.dp, vertical = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val profileUrl = details?.authorProfileUrl
-                val authorLabel = stringResource(Res.string.artist_photo_view_author)
-                Row(
-                    modifier =
-                        Modifier.weight(1f).heightIn(min = 48.dp).clickable(
-                            enabled = profileUrl != null,
-                            role = Role.Button,
-                            onClickLabel = authorLabel,
-                        ) { profileUrl?.let { runCatching { uriHandler.openUri(it) } } },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(40.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                if (details?.authorName != null) MetrolistIcons.Outlined.Person else MetrolistIcons.Outlined.Image,
-                                null,
-                                Modifier.size(24.dp),
-                            )
-                            details?.authorAvatarUrl?.let { avatar ->
-                                AsyncImage(
-                                    avatar,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        }
-                    }
-                    Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                        Text(
-                            details?.authorName ?: if (photo.pageUrl != null) stringResource(Res.string.brand_lastfm) else artistName,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (details?.authorName != null) {
-                            Text(
-                                stringResource(Res.string.brand_lastfm),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(40.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(MetrolistIcons.Outlined.Image, null, Modifier.size(24.dp))
                     }
                 }
-                if (loading) ContainedLoadingIndicator(Modifier.size(24.dp))
-                photo.pageUrl?.let { pageUrl ->
-                    IconButton(onClick = { runCatching { uriHandler.openUri(pageUrl) } }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(MetrolistIcons.AutoMirrored.Filled.OpenInNew, stringResource(Res.string.artist_photo_view_on_lastfm))
-                    }
-                }
-            }
-            details?.title?.let { title ->
-                Spacer(Modifier.height(12.dp))
-                Text(title, style = MaterialTheme.typography.titleLarge)
-            }
-            details?.description?.let { description ->
-                Spacer(Modifier.height(8.dp))
-                Text(description, style = MaterialTheme.typography.bodyMedium)
-            }
-            details?.uploadDate?.let(::parsePhotoUploadDate)?.let { date ->
-                Spacer(Modifier.height(8.dp))
                 Text(
-                    stringResource(Res.string.artist_photo_uploaded, StatisticsFormatter().date(date)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (photo.pageUrl != null && !loading && details == null) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    stringResource(Res.string.artist_photo_details_unavailable),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    artistName,
+                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.height(20.dp))
@@ -705,7 +607,7 @@ private fun PhotoDetailsSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FilledTonalIconButton(
-                    onClick = { actions.share(photo.pageUrl ?: photo.url) },
+                    onClick = { actions.share(photo.url) },
                     modifier = Modifier.size(56.dp),
                     shapes = IconButtonDefaults.shapes(),
                 ) { Icon(MetrolistIcons.Outlined.Share, stringResource(Res.string.share)) }
