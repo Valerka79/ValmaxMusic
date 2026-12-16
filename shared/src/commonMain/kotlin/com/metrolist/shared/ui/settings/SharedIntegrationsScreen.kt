@@ -306,7 +306,7 @@ private fun ScrobbleLoginDialog(
                 TextButton(
                     onClick = {
                         onOpenUrl(
-                            "https://listenbrainz.org/login/musicbrainz/?login_hint=register",,
+                            "https://listenbrainz.org/login/musicbrainz/?login_hint=register",
                         )
                     },
                     shapes = ButtonDefaults.shapes(),
