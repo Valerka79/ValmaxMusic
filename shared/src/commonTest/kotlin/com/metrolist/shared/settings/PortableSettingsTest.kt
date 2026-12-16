@@ -100,7 +100,6 @@ class PortableSettingsTest {
                 accountEmail = "account@example.com"
                 accountChannelHandle = "@channel"
                 accountThumbnail = "https://example.com/avatar"
-                listenBrainzToken = "listenbrainz-token"
                 lyricsAiApiKey = "ai-key"
                 lyricsOpenRouterOAuthSession = "pending-verifier"
                 lyricsDeepLApiKey = "deepl-key"
@@ -120,7 +119,6 @@ class PortableSettingsTest {
                 "accountEmail",
                 "accountChannelHandle",
                 "accountThumbnail",
-                "listenBrainzToken",
                 "lyricsAiApiKey",
                 "lyricsDeepLApiKey",
                 "listenTogetherDesktopSession",
@@ -136,7 +134,6 @@ class PortableSettingsTest {
 
         assertEquals("youtube-cookie", restored.innerTubeCookie)
         assertEquals("Account", restored.accountName)
-        assertEquals("listenbrainz-token", restored.listenBrainzToken)
         assertEquals("listen-together-session", restored.listenTogetherDesktopSession)
     }
 

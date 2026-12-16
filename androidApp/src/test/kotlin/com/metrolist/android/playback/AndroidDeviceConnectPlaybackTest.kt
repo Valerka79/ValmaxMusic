@@ -11,7 +11,6 @@ import com.metrolist.shared.model.SearchResultPage
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.MusicQueue
 import com.metrolist.shared.playback.MusicQueueSnapshot
-import com.metrolist.shared.scrobble.ScrobbleManager
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.youtube.playback.PlaybackResource
 import com.russhwolf.settings.MapSettings
@@ -142,7 +141,6 @@ class AndroidDeviceConnectPlaybackTest {
                         queue,
                         video,
                         transitions,
-                        ScrobbleManager(backgroundScope),
                         AndroidListeningHistory(player, backgroundScope, { _, _ -> }, writerScope = backgroundScope),
                         repeat,
                         shuffle,

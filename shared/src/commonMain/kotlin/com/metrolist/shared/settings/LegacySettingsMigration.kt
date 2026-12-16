@@ -82,6 +82,10 @@ private val removedUnusedSettingsKeys =
 
 private val retiredLastFmSettingsKeys =
     setOf(
+        "listenBrainzToken",
+        "listenBrainzUsername",
+        "listenBrainzEnabled",
+        "listenBrainzUseNowPlaying",
         "lastFmDelayPercent",
         "lastFmEnabled",
         "lastFmMaxDelay",
@@ -267,8 +271,6 @@ private val booleanKeys =
         "discordAdvancedMode",
         "discordButton1Enabled",
         "discordButton2Enabled",
-        "listenBrainzEnabled",
-        "listenBrainzUseNowPlaying",
         "systemInDarkTheme",
         "listenTogetherAutoApproveJoinRequests",
         "listenTogetherAutoApproveSongSuggestions",

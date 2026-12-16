@@ -112,8 +112,6 @@ import com.metrolist.shared.playback.findPlaybackHttpStatusCode
 import com.metrolist.shared.playback.observePlaybackCheckpoints
 import com.metrolist.shared.playback.shouldSkipAfterPlaybackFailure
 import com.metrolist.shared.playback.sponsorblock.observeSponsorBlockSkipping
-import com.metrolist.shared.scrobble.ScrobbleManager
-import com.metrolist.shared.scrobble.ScrobbleSessions
 import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.settings.MusicVideoQuality
 import com.metrolist.shared.settings.Settings
@@ -313,7 +311,6 @@ class MusicService :
                 }
             }
         }
-    private lateinit var scrobbleManager: ScrobbleManager
 
     private lateinit var syncPlayback: AndroidDeviceConnectPlayback
     private val podcastWriterScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -504,7 +501,6 @@ class MusicService :
                 scope = serviceScope,
                 awaitLikes = { (application as App).startup.await() },
             )
-        scrobbleManager = ScrobbleManager(serviceScope)
         listeningHistory = AndroidListeningHistory(player, serviceScope, getKoin().get<PlayHistoryRepository>()::recordLocalPlay)
         syncPlayback =
             AndroidDeviceConnectPlayback(
@@ -513,7 +509,6 @@ class MusicService :
                 queue = queueCoordinator,
                 video = videoMode,
                 transitions = transitions,
-                scrobbleManager = scrobbleManager,
                 history = listeningHistory,
                 repeatMode = _repeatMode,
                 shuffleModeEnabled = _shuffleModeEnabled,
@@ -535,8 +530,6 @@ class MusicService :
             if (!sleepTimerController.isStopAfterCurrentSong) queueCoordinator.tryStartPreloadedNextAtEof(completedInstance)
         }
 
-        ScrobbleSessions
-            .restorePersistedAccounts()
 
         registerVolumeMuteObserver()
         observeAndroidAutoConnection()
@@ -947,11 +940,6 @@ class MusicService :
         }
         serviceScope.launch {
             releaseIdleTokenProvider(player.wantsPlaybackState, isPlaybackLoading, tokenProvider)
-        }
-        serviceScope.launch {
-            observeAndroidScrobbles(player) { song, playing, newPlayback ->
-                scrobbleManager.onPlayerStateChanged(playing, song, newPlayback)
-            }
         }
         serviceScope.launch {
             player.isPlaying.collectLatest { isPlaying ->

@@ -16,7 +16,8 @@ class LegacyV13AccountSettingsTest {
                     "lastfmSession" to "legacy-session",
                     "lastFmUsername" to "current",
                     "lastFmSession" to "current-session",
-                    "listenBrainzToken" to "preserved",
+                    "lyricsAiApiKey" to "preserved",
+                    "listenBrainzToken" to "retired",
                 )
 
             val settings = Settings(backing)
@@ -25,7 +26,8 @@ class LegacyV13AccountSettingsTest {
             assertFalse(backing.hasKey("lastfmSession"))
             assertFalse(backing.hasKey("lastFmUsername"))
             assertFalse(backing.hasKey("lastFmSession"))
-            assertEquals("preserved", settings.listenBrainzToken)
+            assertFalse(backing.hasKey("listenBrainzToken"))
+            assertEquals("preserved", settings.lyricsAiApiKey)
         }
     }
 
@@ -35,6 +37,10 @@ class LegacyV13AccountSettingsTest {
         val settings = Settings(backing)
         val retired =
             listOf(
+                PortableSetting("listenBrainzToken", SettingType.STRING, "retired"),
+                PortableSetting("listenBrainzUsername", SettingType.STRING, "retired"),
+                PortableSetting("listenBrainzEnabled", SettingType.BOOLEAN, "false"),
+                PortableSetting("listenBrainzUseNowPlaying", SettingType.BOOLEAN, "false"),
                 PortableSetting("lastFmUsername", SettingType.STRING, "listener"),
                 PortableSetting("lastFmSession", SettingType.STRING, "session"),
                 PortableSetting("lastFmDelayPercent", SettingType.FLOAT, "0.5"),
@@ -46,7 +52,7 @@ class LegacyV13AccountSettingsTest {
             PortableSettings(
                 entries =
                     retired + PortableSetting(
-                        "listenBrainzToken",
+                        "lyricsAiApiKey",
                         SettingType.STRING,
                         "preserved",
                     ),
@@ -55,7 +61,7 @@ class LegacyV13AccountSettingsTest {
         settings.importBackupSettings(backup)
 
         retired.forEach { assertFalse(backing.hasKey(it.key)) }
-        assertEquals("preserved", settings.listenBrainzToken)
+        assertEquals("preserved", settings.lyricsAiApiKey)
         assertFalse(
             settings.exportBackupSettings().entries.any {
                 it.key.startsWith("lastfm", ignoreCase = true)

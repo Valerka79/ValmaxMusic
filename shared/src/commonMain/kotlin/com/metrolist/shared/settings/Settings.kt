@@ -604,10 +604,6 @@ class Settings(
     var artistIconSource by preference("YOUTUBE")
     var artistCustomBannersJson by preference("{}")
 
-    var listenBrainzToken by preference("")
-    var listenBrainzUsername by preference("")
-    var listenBrainzEnabled by preference(false)
-    var listenBrainzUseNowPlaying by preference(true)
     var pendingScrobblesJson by preference("[]")
     var corruptPendingScrobblesJson by preference("")
     var systemInDarkTheme by preference(false)
@@ -1286,6 +1282,7 @@ class Settings(
                     "deviceConnectPairedDevices",
                     "spotifySession",
                     "lastFmSession",
+                    "listenBrainzToken",
                     LyricsOpenRouterOAuthSessionKey,
                     DiscordPendingAuthSessionKey,
                     "discordAccessToken",
@@ -1367,6 +1364,10 @@ enum class SettingType { STRING, BOOLEAN, INT, LONG, FLOAT }
 
 internal val retiredPortableSettingTypes =
     mapOf(
+        "listenBrainzToken" to SettingType.STRING,
+        "listenBrainzUsername" to SettingType.STRING,
+        "listenBrainzEnabled" to SettingType.BOOLEAN,
+        "listenBrainzUseNowPlaying" to SettingType.BOOLEAN,
         "enableDiscordIntegration" to SettingType.BOOLEAN,
         "discordRpcShowArtistIcon" to SettingType.BOOLEAN,
         "discordAdvancedMode" to SettingType.BOOLEAN,
