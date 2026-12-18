@@ -228,7 +228,6 @@ import com.metrolist.shared.constants.SleepTimerDefaultFinishCurrentSongKey
 import com.metrolist.shared.constants.SleepTimerDefaultMinutesKey
 import com.metrolist.shared.constants.SliderTrackThicknessDpKey
 import com.metrolist.shared.constants.SlimNavBarKey
-import com.metrolist.shared.constants.SongShareLinkKey
 import com.metrolist.shared.constants.SonosphereEnabledKey
 import com.metrolist.shared.constants.SonosphereTokenKey
 import com.metrolist.shared.constants.SonosphereUseNowPlayingKey
@@ -326,15 +325,6 @@ class Settings(
             "deviceConnectRequireApproval",
             "deviceConnectLastUsedDeviceId",
         )
-    }
-
-    fun migrateLegacyV13AccountSettings() {
-        if (lastFmUsername.isBlank()) {
-            lastFmUsername = settings.getString("lastfmUsername", "")
-        }
-        if (lastFmSession.isBlank()) {
-            lastFmSession = settings.getString("lastfmSession", "")
-        }
     }
 
     private val sleepTimerDefaultMinutes by preference(SleepTimerDefaultMinutesKey, 15)
@@ -729,64 +719,11 @@ class Settings(
     var sentryEnabled by preference(SentryEnabledKey, false)
     var blockScreenshots by preference(false)
     var keepScreenOnMode by preference(KeepScreenOnMode.NEVER)
-    var enableDiscordIntegration by preference(false)
-    var discordRpcShowArtistIcon by preference(true)
-    var discordAdvancedMode by preference(false)
-    var discordActivityType by preference("2")
-    var discordActivityName by preference("")
-    var discordStateTemplate by preference("{artist.name}")
-    var discordDetailsTemplate by preference("{song.name}")
-    var discordAlbumTemplate by preference(DiscordAlbumTemplateKey, "{album.name}")
-    var discordButton1Enabled by preference(true)
-    var discordButton1Text by preference("Listen on YouTube Music")
-    var discordButton1Url by preference("{song.url}")
-    var discordButton2Enabled by preference(true)
-    var discordButton2Text by preference("Visit Metrolist")
-    var discordButton2Url by preference("https://github.com/MetrolistGroup/Metrolist")
-    var discordUsername by preference("")
-    var discordName by preference("")
-    var discordAvatar by preference("")
-    var discordPendingAuthSession by preference(DiscordPendingAuthSessionKey, "")
-    var discordAccessToken by preference("")
-    var discordRefreshToken by preference("")
-    var discordExpiresAt by preference(0L)
-    var discordDeviceVendorId by preference("")
-    var discordClientUuid by preference("")
 
-    var lastFmUsername by preference("")
-    var lastFmSession by preference("")
-    var lastFmSessionExpired by preference(false)
-    var lastFmEnabled by preference(true)
-    var lastFmUseNowPlaying by preference(true)
-    var lastFmShowFriends by preference(true)
-    var lastFmActivityEnabled by preference(true)
-    var lastFmFriendsCacheUser by preference("")
-    var lastFmFriendsCacheJson by preference("")
-    var lastFmDelayPercent by preference(0.5f)
-    var lastFmMinDuration by preference(30)
-    var lastFmMaxDelay by preference(180)
     var artistBannerSource by preference("YOUTUBE")
     var artistIconSource by preference("YOUTUBE")
     var artistCustomBannersJson by preference("{}")
-    var lastFmArtistCacheJson by preference(LastFmArtistCacheJsonKey, "{}")
-    var lastFmPhotoCacheJson by preference(LastFmPhotoCacheJsonKey, "{}")
 
-    var listenBrainzToken by preference("")
-    var listenBrainzUsername by preference("")
-    var listenBrainzEnabled by preference(false)
-    var listenBrainzUseNowPlaying by preference(true)
-    var listenBrainzApiUrl by preference(ListenBrainzApiUrlKey, "")
-    var sonosphereToken by preference(SonosphereTokenKey, "")
-    var sonosphereUsername by preference(SonosphereUsernameKey, "")
-    var sonosphereEnabled by preference(SonosphereEnabledKey, false)
-    var sonosphereUseNowPlaying by preference(SonosphereUseNowPlayingKey, true)
-    var tealAppPassword by preference(TealAppPasswordKey, "")
-    var tealHandle by preference(TealHandleKey, "")
-    var tealDid by preference(TealDidKey, "")
-    var tealPdsUrl by preference(TealPdsUrlKey, "")
-    var tealEnabled by preference(TealEnabledKey, false)
-    var tealUseNowPlaying by preference(TealUseNowPlayingKey, true)
-    var songShareLink by preference(SongShareLinkKey, SongShareLink.YOUTUBE_MUSIC.name)
     var pendingScrobblesJson by preference("[]")
     var corruptPendingScrobblesJson by preference("")
     var systemInDarkTheme by preference(false)
@@ -1510,8 +1447,12 @@ class Settings(
                     "deviceConnectPairedDevices",
                     RemoteApiClientsKey,
                     "spotifySession",
+                    "lastFmSession",
+                    "listenBrainzToken",
                     LyricsOpenRouterOAuthSessionKey,
                     DiscordPendingAuthSessionKey,
+                    "discordAccessToken",
+                    "discordRefreshToken",
                 )
         private val nonPortableKeys =
             secureSettingsKeys +
@@ -1603,6 +1544,32 @@ enum class SettingType { STRING, BOOLEAN, INT, LONG, FLOAT }
 
 internal val retiredPortableSettingTypes =
     mapOf(
+        "listenBrainzToken" to SettingType.STRING,
+        "listenBrainzUsername" to SettingType.STRING,
+        "listenBrainzEnabled" to SettingType.BOOLEAN,
+        "listenBrainzUseNowPlaying" to SettingType.BOOLEAN,
+        "enableDiscordIntegration" to SettingType.BOOLEAN,
+        "discordRpcShowArtistIcon" to SettingType.BOOLEAN,
+        "discordAdvancedMode" to SettingType.BOOLEAN,
+        "discordActivityType" to SettingType.STRING,
+        "discordActivityName" to SettingType.STRING,
+        "discordStateTemplate" to SettingType.STRING,
+        "discordDetailsTemplate" to SettingType.STRING,
+        "discordButton1Enabled" to SettingType.BOOLEAN,
+        "discordButton1Text" to SettingType.STRING,
+        "discordButton1Url" to SettingType.STRING,
+        "discordButton2Enabled" to SettingType.BOOLEAN,
+        "discordButton2Text" to SettingType.STRING,
+        "discordButton2Url" to SettingType.STRING,
+        "discordUsername" to SettingType.STRING,
+        "discordName" to SettingType.STRING,
+        "discordAvatar" to SettingType.STRING,
+        "discordPendingAuthSession" to SettingType.STRING,
+        "discordAccessToken" to SettingType.STRING,
+        "discordRefreshToken" to SettingType.STRING,
+        "discordExpiresAt" to SettingType.LONG,
+        "discordDeviceVendorId" to SettingType.STRING,
+        "discordClientUuid" to SettingType.STRING,
         CanvasCacheSizeKey to SettingType.INT,
         AnimatedCoverCacheSizeKey to SettingType.INT,
         "keepScreenOn" to SettingType.BOOLEAN,
@@ -1613,6 +1580,20 @@ internal val retiredPortableSettingTypes =
         "enableAppleMusicArtwork" to SettingType.BOOLEAN,
         "appleMusicArtworkCacheJson" to SettingType.STRING,
         "showArtistPhotos" to SettingType.BOOLEAN,
+        "lastFmUsername" to SettingType.STRING,
+        "lastFmSession" to SettingType.STRING,
+        "lastFmDelayPercent" to SettingType.FLOAT,
+        "lastFmMinDuration" to SettingType.INT,
+        "lastFmMaxDelay" to SettingType.INT,
+        "lastFmUseNowPlaying" to SettingType.BOOLEAN,
+        "lastFmShowFriends" to SettingType.BOOLEAN,
+        "lastFmFriendsCacheUser" to SettingType.STRING,
+        "lastFmFriendsCacheJson" to SettingType.STRING,
+        LastFmArtistCacheJsonKey to SettingType.STRING,
+        LastFmPhotoCacheJsonKey to SettingType.STRING,
+        "lastFmEnabled" to SettingType.BOOLEAN,
+        "lastFmActivityEnabled" to SettingType.BOOLEAN,
+        "lastFmSessionExpired" to SettingType.BOOLEAN,
         "lastFmPhotoAutoCycle" to SettingType.BOOLEAN,
         "lastFmPhotoCycleInterval" to SettingType.FLOAT,
         "artistLastFmPhotosJson" to SettingType.STRING,

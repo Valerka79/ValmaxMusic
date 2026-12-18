@@ -53,6 +53,18 @@ jobs:
             --stacktrace \
             "-Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g"
 
+      - name: Test backup and settings compatibility
+        run: |
+          ./gradlew :shared:testAndroidHostTest \
+            --tests '*PortableSettingsTest' \
+            --tests '*LegacySettingsMigrationTest' \
+            --no-daemon \
+            --no-configuration-cache \
+            --max-workers=2 \
+            --console=plain \
+            --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g"
+
       - name: Build APK
         run: |
           ./gradlew :androidApp:assembleRelease \

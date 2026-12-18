@@ -15,7 +15,6 @@ import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.resolveArtistSubscribed
 import com.metrolist.shared.state.setArtistSubscribed
 import com.metrolist.shared.ui.localizedPageLoadError
-import com.metrolist.shared.utils.Logger
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +27,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -66,8 +64,6 @@ class ArtistViewModel(
     private var loadGeneration = 0L
     private val tracksLoader = ArtistTracksLoader(artistId, scope, _uiState)
     private var appleMusicArtworkRequestKey: String? = null
-    private var lastFmCacheJob: Job? = null
-    private var lastFmLanguage: String? = null
     private var appleMusicArtworkJob: Job? = null
     val uiState: StateFlow<ArtistUiState> = _uiState.asStateFlow()
 
@@ -124,7 +120,6 @@ class ArtistViewModel(
                 loadItemMetadata(filteredSections.values.flatten().filter { it.id in metadataToReload })
                 val artistName = artistInfo?.title
                 if (artistName != null) {
-                    fetchLastFmMetadata(artistInfo.id, artistName, artistCatalogTitles(artistPage.sections))
                     fetchAppleMusicArtwork(artistName)
                 }
             } catch (e: CancellationException) {
@@ -160,14 +155,6 @@ class ArtistViewModel(
         _uiState.value.artistInfo
             ?.title
             ?.let(::fetchAppleMusicArtwork)
-    }
-
-    fun refreshLastFmForLanguage() {
-        val state = _uiState.value
-        val artist = state.artistInfo ?: return
-        if (lastFmLanguage != LastFmArtistCache.shared.currentLanguage()) {
-            fetchLastFmMetadata(artist.id, artist.title, artistCatalogTitles(state.unfilteredSections))
-        }
     }
 
     private fun applyBlockedContentFilter() {
@@ -243,34 +230,6 @@ class ArtistViewModel(
             }
     }
 
-    private fun fetchLastFmMetadata(
-        cacheId: String,
-        artistName: String,
-        catalogTitles: List<String>,
-    ) {
-        val cache = LastFmArtistCache.shared
-        lastFmLanguage = cache.currentLanguage()
-        lastFmCacheJob?.cancel()
-        lastFmCacheJob =
-            scope.launch(Dispatchers.Default) {
-                cache.artist(cacheId).filterNotNull().collect { data ->
-                    _uiState.update {
-                        it.copy(lastFmPhotoUrl = data.photos.firstOrNull()?.url ?: it.lastFmPhotoUrl, lastFmBio = data.summary)
-                    }
-                }
-            }
-        scope.launch(Dispatchers.Default) {
-            Logger.d(TAG, "metadata load start artistId=$artistId")
-            try {
-                cache.refresh(cacheId, artistName, catalogTitles)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Logger.w(TAG, "metadata load failed artistId=$artistId type=${e::class.simpleName ?: "unknown"}", e)
-            }
-        }
-    }
-
     data class ArtistUiState(
         val artistInfo: ArtistItem? = null,
         val unfilteredSections: Map<String, List<YTItem>> = emptyMap(),
@@ -281,8 +240,6 @@ class ArtistViewModel(
         val failedSections: Set<String> = emptySet(),
         val isLoading: Boolean = false,
         val errorMessage: String? = null,
-        val lastFmPhotoUrl: String? = null,
-        val lastFmBio: String? = null,
         val appleMusicArtworkUrl: String? = null,
         val appleMusicVideoUrl: String? = null,
         val appleMusicLogoUrl: String? = null,
@@ -292,9 +249,5 @@ class ArtistViewModel(
             sectionBrowseIds.keys.filterTo(mutableSetOf()) { title ->
                 sectionBrowseIds[title]?.first != null && (title !in sectionContinuations || sectionContinuations[title] != null)
             }
-    }
-
-    private companion object {
-        const val TAG = "ArtistViewModel"
     }
 }

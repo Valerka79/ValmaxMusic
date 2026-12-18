@@ -46,7 +46,6 @@ import com.metrolist.android.playback.SongDownloadManager
 import com.metrolist.android.playlistimport.AndroidPlaylistImportNotifier
 import com.metrolist.android.quicksettings.MusicRecognizerTileService
 import com.metrolist.android.recognition.MusicRecognitionService
-import com.metrolist.android.scrobble.LastFmSessionNotification
 import com.metrolist.android.ui.GlobalPlaybackNetworkMonitor
 import com.metrolist.android.update.AppUpdateManager
 import com.metrolist.android.utils.CrashHandler
@@ -62,14 +61,9 @@ import com.metrolist.android.widget.RecognizerWidgetReceiver
 import com.metrolist.android.widget.RecognizerWidgets
 import com.metrolist.android.widget.TurntableWidgetReceiver
 import com.metrolist.android.widget.WidgetThemeConfig
-import com.metrolist.shared.api.lastfm.LastFM
-import com.metrolist.shared.api.lastfm.LastFmGalleryBrowser
 import com.metrolist.shared.auth.AuthManager
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.checkAndroidDatabaseVersion
-import com.metrolist.shared.discord.DiscordRpcManager
-import com.metrolist.shared.discord.DiscordTokenStore
-import com.metrolist.shared.discord.observeDiscordInitialization
 import com.metrolist.shared.equalizer.EqualizerProfiles
 import com.metrolist.shared.listentogether.network.isAllowedListenTogetherServerUrl
 import com.metrolist.shared.playlist.PendingPlaylistAdds
@@ -106,7 +100,6 @@ import timber.log.Timber
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
-import com.metrolist.shared.BuildConfig as SharedBuildConfig
 
 class App :
     Application(),
@@ -293,15 +286,12 @@ class App :
 
     private fun initializeApp(appStart: Long) {
         checkAndroidDatabaseVersion(this)
-        LastFM.initialize(SharedBuildConfig.LASTFM_API_KEY, SharedBuildConfig.LASTFM_SECRET)
-        LastFM.renderedPageLoader = LastFmGalleryBrowser::load
         playbackNetworkMonitor.start()
         AppLocale.sync(this)
         legacyInstallMigration = LegacyInstallMigration(this)
         hadLegacyInstallationAtStartup = legacyInstallMigration.hasLegacyInstallation()
         onboardingManager = OnboardingManager(this, hadLegacyInstallationAtStartup)
         applyTvContinuePlaybackDefault()
-        if (hadLegacyInstallationAtStartup) Settings.shared.migrateLegacyV13AccountSettings()
         setPlaybackServicesEnabled(onboardingManager.isComplete)
         migrateTelemetryConsent()
         migrateCleartextIntegrations()
@@ -327,20 +317,6 @@ class App :
             imageLoader = { get<ImageLoader>() },
         )
 
-        get<CoroutineScope>().launch(Dispatchers.Main.immediate) {
-            ProcessLifecycleOwner
-                .get()
-                .lifecycle.currentStateFlow
-                .map { it.isAtLeast(Lifecycle.State.STARTED) }
-                .distinctUntilChanged()
-                .collect(DiscordRpcManager::setForeground)
-        }
-        get<CoroutineScope>().launch(Dispatchers.Main.immediate) {
-            observeDiscordInitialization {
-                DiscordTokenStore.init(this@App)
-                DiscordRpcManager.init(GlobalYouTube.client)
-            }
-        }
 
         get<CoroutineScope>().launch {
             IconUtils.syncWithPreference(this@App)
@@ -365,7 +341,6 @@ class App :
                 .build(),
         )
         AndroidPlaylistImportNotifier.ensureChannel(this)
-        LastFmSessionNotification.register(this)
 
         Timber.tag(TAG).d("App onCreate complete elapsed=%dms", SystemClock.elapsedRealtime() - appStart)
     }

@@ -14,12 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.metrolist.shared.api.lastfm.LastFmHistoryCache
 import com.metrolist.shared.db.HistoryStatisticsSnapshot
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.historyChanges
 import com.metrolist.shared.db.historySong
-import com.metrolist.shared.db.historyStatisticsSnapshot
 import com.metrolist.shared.db.isPlayable
 import com.metrolist.shared.db.mobileHistoryStatisticsSnapshot
 import com.metrolist.shared.db.statisticsSongs
@@ -76,19 +74,6 @@ internal fun MobileStatisticsScreen(
             try {
                 val range = period.epochRange(dateRange, mode = mode)
                 snapshot = database.mobileHistoryStatisticsSnapshot(range.first, range.second)
-                isLoading = false
-                // Last.fm can take a while for long periods, so local numbers show first.
-                val lastFm = LastFmHistoryCache.listens(range.first, range.second)
-                if (lastFm.isNotEmpty()) {
-                    val merged = database.historyStatisticsSnapshot(range.first, range.second, catalogArtistIds = true, lastFm = lastFm)
-                    // Keep the mobile ranking basis (listening time); stable sorting leaves play-count order for ties.
-                    snapshot =
-                        merged.copy(
-                            songs = merged.songs.sortedByDescending { it.playTimeMs },
-                            artists = merged.artists.sortedByDescending { it.playTimeMs },
-                            albums = merged.albums.sortedByDescending { it.playTimeMs },
-                        )
-                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

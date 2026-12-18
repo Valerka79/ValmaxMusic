@@ -1,6 +1,5 @@
 package com.metrolist.android.data
 
-import com.metrolist.shared.api.lastfm.LastFmListen
 import com.metrolist.shared.db.HistoryCursor
 import com.metrolist.shared.db.HistoryStatGroup
 import com.metrolist.shared.db.MusicDatabase
@@ -141,8 +140,7 @@ class PlayHistoryRepository(
     suspend fun getStatisticsSnapshot(
         sinceMs: Long,
         untilMs: Long,
-        lastFm: List<LastFmListen> = emptyList(),
-    ) = database.historyStatisticsSnapshot(sinceMs, untilMs, catalogArtistIds = true, lastFm = lastFm)
+    ) = database.historyStatisticsSnapshot(sinceMs, untilMs, catalogArtistIds = true)
 
     suspend fun getMostPlayed(
         limit: Int = 20,

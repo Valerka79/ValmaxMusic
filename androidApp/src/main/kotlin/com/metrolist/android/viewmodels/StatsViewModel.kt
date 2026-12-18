@@ -3,8 +3,6 @@ package com.metrolist.android.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.metrolist.android.data.PlayHistoryRepository
-import com.metrolist.shared.api.lastfm.LastFmHistoryCache
-import com.metrolist.shared.api.lastfm.LastFmListen
 import com.metrolist.shared.db.HistoryAlbumStatistic
 import com.metrolist.shared.db.HistoryArtistStatistic
 import com.metrolist.shared.db.HistoryStatGroup
@@ -56,11 +54,10 @@ data class StatsUiState(
 )
 
 class StatsViewModel internal constructor(
-    private val loadSnapshot: suspend (Long, Long, List<LastFmListen>) -> HistoryStatisticsSnapshot,
+    private val loadSnapshot: suspend (Long, Long) -> HistoryStatisticsSnapshot,
     private val loadRecent: suspend () -> List<PlayHistoryEntry>,
     private val loadSongs: suspend (List<HistoryStatGroup>) -> List<SongItem>,
     private val syncHistory: suspend () -> HistorySyncOutcome = { HistorySyncOutcome.UNCHANGED },
-    private val loadLastFm: suspend (Long, Long) -> List<LastFmListen> = LastFmHistoryCache::listens,
     private val clock: Clock = Clock.System,
 ) : ViewModel() {
     constructor(
@@ -118,30 +115,18 @@ class StatsViewModel internal constructor(
 
                     val initialVersion = BlockedContent.version.value
                     var recent = loadRecent()
-                    showSnapshot(loadSnapshot(sinceMs, untilMs, emptyList()), period, mode, dateRange, recent)
-                    // Run Last.fm and YouTube history sync concurrently so local numbers show first
-                    // and neither source blocks the other.
-                    var lastFm = emptyList<LastFmListen>()
+                    showSnapshot(loadSnapshot(sinceMs, untilMs), period, mode, dateRange, recent)
                     val publishMutex = Mutex()
 
                     suspend fun reloadLocalStats() {
                         publishMutex.withLock {
                             recent = loadRecent()
-                            showSnapshot(loadSnapshot(sinceMs, untilMs, lastFm), period, mode, dateRange, recent)
+                            showSnapshot(loadSnapshot(sinceMs, untilMs), period, mode, dateRange, recent)
                         }
                     }
                     coroutineScope {
                         launch {
                             BlockedContent.version.dropWhile { it == initialVersion }.collectLatest { reloadLocalStats() }
-                        }
-                        launch {
-                            val loaded = loadLastFm(sinceMs, untilMs)
-                            if (loaded.isNotEmpty()) {
-                                publishMutex.withLock {
-                                    lastFm = loaded
-                                    showSnapshot(loadSnapshot(sinceMs, untilMs, lastFm), period, mode, dateRange, recent)
-                                }
-                            }
                         }
                         launch {
                             val outcome =

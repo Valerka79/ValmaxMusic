@@ -7,7 +7,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,13 +18,11 @@ import com.metrolist.android.LocalMiniPlayerBottomInset
 import com.metrolist.android.ui.LocalImmersiveContent
 import com.metrolist.android.utils.ArtistPhotoSaver
 import com.metrolist.android.utils.startActivitySafely
-import com.metrolist.android.viewmodels.AboutArtistViewModel
 import com.metrolist.android.viewmodels.ArtistViewModel
 import com.metrolist.shared.model.ArtistItem
-import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.screens.AboutArtistContent
 import com.metrolist.shared.ui.screens.ArtistPhotoActions
-import com.metrolist.shared.viewmodels.artistCatalogTitles
+import com.metrolist.shared.viewmodels.AboutArtistUiState
 import kotlinx.coroutines.CompletableDeferred
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -41,21 +38,14 @@ fun AboutArtistScreen(
             key = "about_artist_yt_$artistId",
             parameters = { parametersOf(artistId) },
         ),
-    aboutViewModel: AboutArtistViewModel =
-        koinViewModel(
-            key = "about_artist_lfm_$artistId",
-            parameters = { parametersOf(artistId, artistName) },
-        ),
 ) {
     val artistUiState by artistViewModel.shared.uiState.collectAsState()
     val info = artistUiState.artistInfo ?: initialInfo
-    val uiState by aboutViewModel.shared.uiState.collectAsState()
-    val catalogTitles = remember(artistUiState.sections) { artistCatalogTitles(artistUiState.sections) }
-    LaunchedEffect(info, catalogTitles, artistUiState.errorMessage, Settings.shared.lastResolvedContentLanguage) {
-        if (info != null || artistUiState.errorMessage != null) {
-            aboutViewModel.shared.load(catalogTitles)
-        }
-    }
+    val uiState =
+        AboutArtistUiState(
+            isLoading = info == null && artistUiState.isLoading,
+            hasError = info == null && artistUiState.errorMessage != null,
+        )
     AboutArtistContent(
         artistName = artistName,
         info = info,

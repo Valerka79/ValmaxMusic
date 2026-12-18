@@ -542,9 +542,9 @@ class LegacySettingsMigrationTest {
         assertFalse(settings.showTopPlaylist)
         assertTrue(settings.showCachedPlaylist)
         assertFalse(settings.showUploadedPlaylist)
-        assertTrue(settings.enableDiscordIntegration)
-        assertEquals("Open", settings.discordButton1Text)
-        assertEquals("Visit", settings.discordButton2Text)
+        assertTrue(backing.getBoolean("enableDiscordIntegration", false))
+        assertEquals("Open", backing.getString("discordButton1Text", ""))
+        assertEquals("Visit", backing.getString("discordButton2Text", ""))
         assertTrue(settings.listenTogetherAutoApproveJoinRequests)
         assertFalse(settings.listenTogetherAutoApproveSongSuggestions)
         assertFalse(settings.listenTogetherSyncHostVolume)
@@ -582,8 +582,8 @@ class LegacySettingsMigrationTest {
     fun currentDestinationWinsAndMalformedValuesDoNotAbortMigration() {
         val backing =
             MapSettings(
-                "lastfmUsername" to "legacy",
-                "lastFmUsername" to "current",
+                "playerVolume" to 0.25f,
+                "volume" to 0.75f,
                 "themeMode" to "not-an-enum",
                 "lyricsAiApiKey" to "secret",
                 "crossfadeDurationFloat" to "bad",
@@ -591,7 +591,7 @@ class LegacySettingsMigrationTest {
 
         val settings = Settings(backing)
 
-        assertEquals("current", settings.lastFmUsername)
+        assertEquals(0.75f, backing.getFloat("volume", 0f))
         assertEquals("secret", settings.lyricsAiApiKey)
         assertEquals(ThemeMode.AUTO, settings.themeMode)
         assertEquals(10f, settings.crossfadeDuration)
@@ -708,7 +708,7 @@ class LegacySettingsMigrationTest {
         assertEquals("{}", backing.getString("appleMusicArtistCacheJson", ""))
         assertEquals(0.5f, backing.getFloat("swipeSensitivity", 0f))
         assertTrue(backing.getBoolean("autoLoadMore", false))
-        assertEquals("session-key", backing.getString("lastFmSession", ""))
+        assertFalse(backing.hasKey("lastFmSession"))
         assertEquals("pairing-code", backing.getString("listenTogetherPairedRoomCode", ""))
         assertEquals("preserved", backing.getString("unrelated", ""))
     }
@@ -719,8 +719,10 @@ class LegacySettingsMigrationTest {
             Settings(MapSettings()).portableSettingsFromLegacy(
                 mapOf(
                     "contentCountry" to "DE",
-                    "lastFmUsername" to "canonical",
-                    "lastfmUsername" to "alias",
+                    "volume" to 0.75f,
+                    "playerVolume" to 0.25f,
+                    "lastFmUsername" to "retired",
+                    "lastfmUsername" to "retired-alias",
                     "selectedThemeColor" to 7,
                     "pureBlack" to true,
                     "similarContent" to false,
@@ -734,7 +736,8 @@ class LegacySettingsMigrationTest {
                 ),
             )
 
-        assertEquals("canonical", portable.entries.single { it.key == "lastFmUsername" }.value)
+        assertEquals("0.75", portable.entries.single { it.key == "volume" }.value)
+        assertFalse(portable.entries.any { it.key.startsWith("lastfm", ignoreCase = true) })
         assertEquals("7", portable.entries.single { it.key == "selectedThemeColor" }.value)
         assertEquals(ThemeMode.PURE_BLACK.ordinal.toString(), portable.entries.single { it.key == "themeMode" }.value)
         assertFalse(portable.entries.any { it.key == "topListLength" })

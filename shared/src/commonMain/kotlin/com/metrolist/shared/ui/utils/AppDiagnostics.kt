@@ -4,21 +4,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalClipboard
 import com.metrolist.shared.BuildConfig
-import com.metrolist.shared.discord.DiscordTokenStore
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.diagnostics_disabled
 import com.metrolist.shared.generated.resources.diagnostics_enabled
 import com.metrolist.shared.generated.resources.diagnostics_logged_in
 import com.metrolist.shared.generated.resources.diagnostics_logged_out
 import com.metrolist.shared.generated.resources.diagnostics_no_override
-import com.metrolist.shared.generated.resources.diagnostics_not_set_up
 import com.metrolist.shared.generated.resources.diagnostics_override
 import com.metrolist.shared.generated.resources.diagnostics_report
-import com.metrolist.shared.generated.resources.diagnostics_session_expired
-import com.metrolist.shared.generated.resources.diagnostics_signed_in
 import com.metrolist.shared.generated.resources.diagnostics_unavailable
-import com.metrolist.shared.scrobble.ScrobbleProvider
-import com.metrolist.shared.scrobble.ScrobbleSessions
 import com.metrolist.shared.settings.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -43,22 +37,6 @@ internal fun rememberCopyAppDiagnostics(isSignedIn: Boolean): () -> Unit {
         scope.launch {
             val settings = Settings.shared
             val account = getString(if (isSignedIn) Res.string.diagnostics_logged_in else Res.string.diagnostics_logged_out)
-            val discord =
-                getString(
-                    if (DiscordTokenStore.retrieve().isNullOrBlank()) {
-                        Res.string.diagnostics_not_set_up
-                    } else {
-                        Res.string.diagnostics_signed_in
-                    },
-                )
-            val lastFm =
-                getString(
-                    when {
-                        ScrobbleSessions.current(ScrobbleProvider.LAST_FM) == null -> Res.string.diagnostics_not_set_up
-                        settings.lastFmSessionExpired -> Res.string.diagnostics_session_expired
-                        else -> Res.string.diagnostics_signed_in
-                    },
-                )
             val devtools = getString(if (settings.devtoolsUnlocked) Res.string.diagnostics_enabled else Res.string.diagnostics_disabled)
             val override =
                 if (settings.devtoolsPlaybackClient == "AUTO") {
@@ -75,8 +53,8 @@ internal fun rememberCopyAppDiagnostics(isSignedIn: Boolean): () -> Unit {
                     device.version,
                     device.device,
                     account,
-                    discord,
-                    lastFm,
+                    getString(Res.string.diagnostics_disabled),
+                    getString(Res.string.diagnostics_disabled),
                     device.crashes?.toString() ?: getString(Res.string.diagnostics_unavailable),
                     devtools,
                     override,

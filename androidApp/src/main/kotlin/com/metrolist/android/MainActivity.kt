@@ -65,7 +65,6 @@ import com.metrolist.android.playback.resolveIncomingPlaybackSong
 import com.metrolist.android.playback.toAndroidContentHints
 import com.metrolist.android.ui.IncomingDestination
 import com.metrolist.android.ui.MetrolistApp
-import com.metrolist.android.ui.screens.settings.DiscordLoginFlow
 import com.metrolist.android.ui.theme.MetrolistTheme
 import com.metrolist.android.ui.toIncomingDestination
 import com.metrolist.android.utils.CrashHandler
@@ -125,7 +124,6 @@ class MainActivity : ComponentActivity() {
         const val ACTION_LOGIN = "top.valmax.music.action.LOGIN"
         const val ACTION_BACKUP_RESTORE = "top.valmax.music.action.BACKUP_RESTORE"
         const val ACTION_RECOGNITION = "top.valmax.music.action.RECOGNITION"
-        const val ACTION_LASTFM = "top.valmax.music.action.LASTFM"
         const val ACTION_OPEN_WIDGET_TARGET = "top.valmax.music.action.OPEN_WIDGET_TARGET"
         const val EXTRA_WIDGET_TARGET_TYPE = "widget_target_type"
         const val EXTRA_WIDGET_TARGET_ID = "widget_target_id"
@@ -237,7 +235,6 @@ class MainActivity : ComponentActivity() {
                     recreate()
                     return@run
                 }
-                consumeDiscordCallback(intent)
                 app.restoreDeviceConnectIfEnabled()
                 prepareIncomingPlayback()
                 showContent()
@@ -396,10 +393,6 @@ class MainActivity : ComponentActivity() {
         incomingPlaybackSong = null
         setIntent(intent)
         incomingIntentState.value = intent
-        lifecycleScope.launch {
-            if (!awaitStartup()) return@launch
-            (application as App).recovery.run { consumeDiscordCallback(intent) }
-        }
     }
 
     private suspend fun awaitStartup(): Boolean {
@@ -414,10 +407,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun consumeDiscordCallback(callback: Intent) {
-        if (DiscordLoginFlow.handleCallback(callback) && intent === callback) {
-            incomingIntentState.value = null
-            setIntent(Intent(this, MainActivity::class.java))
-        }
-    }
 }
