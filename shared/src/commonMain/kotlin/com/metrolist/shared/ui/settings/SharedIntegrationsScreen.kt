@@ -101,12 +101,7 @@ fun SharedIntegrationsScreen(
             onClose = host.onClose,
             title = stringResource(Res.string.integrations),
             bottomContentPadding = host.bottomContentPadding,
-            initialPage = host.initialPage?.takeUnless {
-                it == SettingsPageId.LISTEN_TOGETHER ||
-                    it == SettingsPageId.DISCORD ||
-                    it == SettingsPageId.LAST_FM ||
-                    it == SettingsPageId.LISTEN_BRAINZ
-            },
+            initialPage = host.initialPage?.takeUnless { it == SettingsPageId.LISTEN_TOGETHER },
             singlePane = true,
             externalPages = setOf(SettingsPageId.LISTEN_TOGETHER),
             onOpenPage = { page ->

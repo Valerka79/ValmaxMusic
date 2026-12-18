@@ -4,6 +4,7 @@ import androidx.media3.common.Player
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
+import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.deviceconnect.DcLocalPlaybackState
 import com.metrolist.shared.deviceconnect.DcPlaybackSnapshot
@@ -13,6 +14,7 @@ import com.metrolist.shared.playback.MusicQueue
 import com.metrolist.shared.playback.MusicQueueSnapshot
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.youtube.playback.PlaybackResource
+import com.metrolist.shared.youtube.playback.StreamResolver
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -117,8 +119,11 @@ class AndroidDeviceConnectPlaybackTest {
                 val shuffle = MutableStateFlow(false)
                 val queue = AndroidQueueCoordinator(context, player, backgroundScope, repeat, shuffle, {}, {})
                 val resolver = MusicVideoResolver(search = { _, _ -> SearchResultPage(emptyList()) })
-                val video =
-                    AndroidVideoModeController(context, player, backgroundScope, resolver, { it() }, { _, _ -> null }, {}, { false })
+                val streams = Proxy.newProxyInstance(
+                    StreamResolver::class.java.classLoader,
+                    arrayOf(StreamResolver::class.java),
+                ) { _, method, _ -> error("Unexpected stream call: " + method.name) } as StreamResolver
+                val video = AndroidVideoModeController(player, backgroundScope, resolver, streams, { _, _ -> null }, {}, { false })
                 val transitions =
                     AndroidQueueTransitions(
                         player,
@@ -126,7 +131,7 @@ class AndroidDeviceConnectPlaybackTest {
                         AudioCacheManager(context, database),
                         resolver,
                         queue,
-                        { _, _ -> null },
+                        { _, _, _ -> null },
                         { _, _, _, _ -> },
                         {},
                         episodeResumePosition = { _, _ -> 0L },
@@ -136,12 +141,11 @@ class AndroidDeviceConnectPlaybackTest {
                 val resolved = CompletableDeferred<PlaybackResource>()
                 val playback =
                     AndroidDeviceConnectPlayback(
-                        context,
                         player,
                         queue,
                         video,
                         transitions,
-                        AndroidListeningHistory(player, backgroundScope, { _, _ -> }, writerScope = backgroundScope),
+                        AndroidListeningHistory(player, MutableStateFlow(CastState()), backgroundScope, { _, _ -> }, writerScope = backgroundScope),
                         repeat,
                         shuffle,
                         fetchPlaybackResource = { _, _ ->
@@ -150,7 +154,8 @@ class AndroidDeviceConnectPlaybackTest {
                         },
                         isCasting = { false },
                         onSave = { saves++ },
-                        )
+                        onQueueCleared = { error("Unexpected queue clear") },
+                    )
                 val desiredQueue = MusicQueue().apply { setQueue(listOf(song)) }.snapshot()
                 val snapshot = DcPlaybackSnapshot("session", 1, 1, 1, DcLocalPlaybackState(queue = desiredQueue, pitch = 0.75f))
                 var current = true
