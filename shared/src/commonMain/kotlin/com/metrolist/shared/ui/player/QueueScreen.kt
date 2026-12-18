@@ -154,16 +154,19 @@ import com.metrolist.shared.model.moveSelection
 import com.metrolist.shared.playback.LocalPlayerSession
 import com.metrolist.shared.playback.QueueRemoval
 import com.metrolist.shared.playback.SleepTimerState
+import com.metrolist.shared.settings.AiSongLabels
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.ChipShelf
 import com.metrolist.shared.ui.components.ContainedLoadingIndicator
+import com.metrolist.shared.ui.components.LocalPlayerAppColorScheme
 import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.ReorderMenu
 import com.metrolist.shared.ui.components.animateCurrentSongColors
 import com.metrolist.shared.ui.components.animatedCurrentSongArtworkShape
 import com.metrolist.shared.ui.components.currentSongSemantics
 import com.metrolist.shared.ui.components.images.AsyncImage
+import com.metrolist.shared.ui.components.isHiddenByAiLabel
 import com.metrolist.shared.ui.components.rememberArtworkShapeRotation
 import com.metrolist.shared.ui.components.squareArtworkSlot
 import com.metrolist.shared.ui.haptics.HapticEvent
@@ -285,7 +288,10 @@ data class QueueTrack(
     val entryKey: Long = -1L,
     val uniqueKey: String = id,
     val thumbnailAspectRatio: Float = 1f,
-)
+    val checkAiLabel: Boolean = false,
+) {
+    val hiddenByAiLabel: Boolean get() = checkAiLabel && id in AiSongLabels.hiddenIds
+}
 
 internal fun prepareQueueTracks(
     items: List<PlayerViewModel.QueueItemUiModel>,
@@ -310,13 +316,33 @@ internal fun prepareQueueTracks(
             entryKey = entryKey,
             uniqueKey = entryKey.toString(),
             thumbnailAspectRatio = item.thumbnailAspectRatio,
+            checkAiLabel = item.checkAiLabel,
         )
     }
 
 internal fun QueueTrack.durationText(
     isActive: Boolean,
     currentDuration: Long?,
-): String = formatQueueDuration(duration ?: currentDuration?.takeIf { isActive && it > 0L })
+): String = formatQueueDuration(duration?.takeIf { it > 0L } ?: currentDuration?.takeIf { isActive && it > 0L })
+
+internal fun queueTotalDuration(
+    items: List<PlayerViewModel.QueueItemUiModel>,
+    entryKeys: List<Long>,
+    currentQueueIndex: Int,
+    currentDuration: Long,
+): Long? {
+    var totalDuration = 0L
+    items.forEachIndexed { index, item ->
+        if (entryKeys[index] >= 0L) {
+            val duration =
+                item.duration?.takeIf { it > 0L }
+                    ?: currentDuration.takeIf { index == currentQueueIndex && it > 0L }
+                    ?: return null
+            totalDuration += duration
+        }
+    }
+    return totalDuration
+}
 
 internal fun QueueTrack.isReorderTarget(
     draggingEntryKey: Long?,
@@ -361,7 +387,7 @@ data class QueueScreenState(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun QueueScreen(
-    state: QueueScreenState,
+    queueState: QueueScreenState,
     onEvent: (QueueEvent) -> Unit,
     onDismiss: () -> Unit,
     isListenTogetherGuest: Boolean = false,
@@ -375,12 +401,30 @@ fun QueueScreen(
     isDesktopPanel: Boolean = false,
     headerActions: @Composable RowScope.() -> Unit = {},
 ) {
+    // Retain original entry keys and indices for playback and reordering. Never drop a selected row during an action.
+    val hidden = AiSongLabels.hiddenIds
+    val tracks =
+        remember(queueState.tracks, queueState.selectedEntryKeys, hidden) {
+            if (hidden.isEmpty()) {
+                queueState.tracks
+            } else {
+                queueState.tracks.filterNot {
+                    it.hiddenByAiLabel && it.entryKey !in queueState.selectedEntryKeys
+                }
+            }
+        }
+    val suggestions =
+        remember(queueState.suggestedTracks, hidden) {
+            if (hidden.isEmpty()) queueState.suggestedTracks else queueState.suggestedTracks.filterNot { it.hiddenByAiLabel }
+        }
+    val state = if (hidden.isEmpty()) queueState else queueState.copy(tracks = tracks, suggestedTracks = suggestions)
     val lazyListState = session?.listState ?: rememberLazyListState()
     val hapticManager = rememberMetrolistHaptics()
     val hasSelection = state.selectedEntryKeys.isNotEmpty()
     var draggingEntryKey by remember { mutableStateOf<Long?>(null) }
     val isUnlocked = !Settings.shared.isQueueLocked
     val isTv = LocalIsTv.current
+    val swipeToRemoveWhenLocked = !isDesktopPanel && !isTv && Settings.shared.swipeToRemoveFromQueue
     val queueFocusRequester = remember { FocusRequester() }
     var tvMovement by remember { mutableStateOf(TvQueueMovement()) }
     var tvSelecting by remember { mutableStateOf(hasSelection) }
@@ -654,14 +698,16 @@ fun QueueScreen(
                             ),
                     ) {
                         if (queueHeadingCount > 0) {
-                            item(key = "queue-heading") {
+                            item(key = "queue-heading", contentType = "heading") {
                                 QueueSectionHeading(stringResource(Res.string.queue))
                             }
                         }
                         itemsIndexed(
                             items = state.tracks,
                             key = { _, item -> item.uniqueKey },
+                            contentType = { _, _ -> "track" },
                         ) { index, track ->
+                            if (track.checkAiLabel) isHiddenByAiLabel(track.id)
                             val queueIndex = track.queueIndex
                             val isSelected = track.entryKey in state.selectedEntryKeys
                             val isActive = track.entryKey == state.currentEntryKey
@@ -695,9 +741,11 @@ fun QueueScreen(
                                     } else {
                                         Modifier
                                     }
+                                val canSwipeRemove = track.canRemove && !hasSelection && canControlPlayback && !isDragging
                                 QueueTrackSwipeToDismissBox(
                                     trackKey = track.uniqueKey,
-                                    enabled = isUnlocked && track.canRemove && !hasSelection && canControlPlayback && !isDragging,
+                                    enableStartToEnd = isUnlocked && canSwipeRemove,
+                                    enableEndToStart = (isUnlocked || swipeToRemoveWhenLocked) && canSwipeRemove,
                                     onDismiss = {
                                         if (canControlPlayback) {
                                             onEvent(QueueEvent.RemoveTrack(track.entryKey))
@@ -807,21 +855,25 @@ fun QueueScreen(
                         }
 
                         if (state.suggestedTracks.isNotEmpty()) {
-                            item(key = "suggested-gap") {
+                            item(key = "suggested-gap", contentType = "spacer") {
                                 Spacer(modifier = Modifier.height(3.dp))
                             }
-                            item(key = "suggested-heading") {
+                            item(key = "suggested-heading", contentType = "heading") {
                                 QueueSectionHeading(stringResource(Res.string.suggested_tracks))
                             }
                             items(
                                 items = state.suggestedTracks,
                                 key = { item -> item.uniqueKey },
+                                contentType = { "suggested-track" },
                             ) { track ->
+                                if (track.checkAiLabel) isHiddenByAiLabel(track.id)
                                 val isActive = track.entryKey == state.currentEntryKey
                                 Box {
+                                    val canSwipeRemove = track.canRemove && !hasSelection && canControlPlayback
                                     QueueTrackSwipeToDismissBox(
                                         trackKey = track.uniqueKey,
-                                        enabled = isUnlocked && track.canRemove && !hasSelection && canControlPlayback,
+                                        enableStartToEnd = isUnlocked && canSwipeRemove,
+                                        enableEndToStart = (isUnlocked || swipeToRemoveWhenLocked) && canSwipeRemove,
                                         onDismiss = {
                                             if (canControlPlayback) {
                                                 onEvent(QueueEvent.RemoveTrack(track.entryKey))
@@ -1203,7 +1255,8 @@ private fun PlaylistHeader(
 @Composable
 private fun QueueTrackSwipeToDismissBox(
     trackKey: String,
-    enabled: Boolean,
+    enableStartToEnd: Boolean,
+    enableEndToStart: Boolean,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
@@ -1284,9 +1337,9 @@ private fun QueueTrackSwipeToDismissBox(
                 }
             }
         },
-        enableDismissFromStartToEnd = enabled,
-        enableDismissFromEndToStart = enabled,
-        gesturesEnabled = enabled,
+        enableDismissFromStartToEnd = enableStartToEnd,
+        enableDismissFromEndToStart = enableEndToStart,
+        gesturesEnabled = enableStartToEnd || enableEndToStart,
         onDismiss = { _ ->
             onDismiss()
         },
@@ -1328,23 +1381,25 @@ private fun TrackItem(
             label = "queueCurrentShape",
         ).value.coerceIn(0f, 1f)
     val shape =
-        RoundedCornerShape(
-            object : CornerSize {
-                override fun toPx(
-                    shapeSize: Size,
-                    density: Density,
-                ): Float =
-                    lerp(
-                        queueItemShape.topStart.toPx(shapeSize, density),
-                        CircleShape.topStart.toPx(shapeSize, density),
-                        highlightProgress,
-                    )
-            },
-        )
+        remember(highlightProgress) {
+            RoundedCornerShape(
+                object : CornerSize {
+                    override fun toPx(
+                        shapeSize: Size,
+                        density: Density,
+                    ): Float =
+                        lerp(
+                            queueItemShape.topStart.toPx(shapeSize, density),
+                            CircleShape.topStart.toPx(shapeSize, density),
+                            highlightProgress,
+                        )
+                },
+            )
+        }
     val artworkShape = animatedCurrentSongArtworkShape(isActive, RoundedCornerShape(6.dp))
     val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val motionEnabled = isActive && motionScale > 0f && !rememberReducedMotion()
-    val artworkRotation by rememberArtworkShapeRotation(spinning = isPlaying, motionEnabled = motionEnabled)
+    val artworkRotation = rememberArtworkShapeRotation(spinning = isPlaying, motionEnabled = motionEnabled)
     val contextMenu = rememberCursorContextMenuState()
     LaunchedEffect(contextMenu.expanded) {
         if (contextMenu.expanded) {
@@ -1441,7 +1496,7 @@ private fun TrackItem(
                 modifier =
                     Modifier
                         .squareArtworkSlot(44.dp, if (isActive) 1f else track.thumbnailAspectRatio)
-                        .graphicsLayer { rotationZ = artworkRotation }
+                        .graphicsLayer { rotationZ = artworkRotation.value }
                         .clip(artworkShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
@@ -1450,7 +1505,7 @@ private fun TrackItem(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .graphicsLayer { rotationZ = -artworkRotation },
+                            .graphicsLayer { rotationZ = -artworkRotation.value },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (track.thumbnailUrl != null) {
@@ -1486,12 +1541,17 @@ private fun TrackItem(
                             lineHeight = 20.sp,
                             letterSpacing = 0.15.sp,
                         ),
-                    maxLines = 1,
+                    maxLines = if (Settings.shared.multilineSongTitles) 3 else 1,
                     overflow = TextOverflow.Ellipsis,
                     color = contentColor,
                 )
                 Row(
-                    modifier = Modifier.height(18.dp),
+                    modifier =
+                        if (Settings.shared.multilineSongTitles) {
+                            Modifier.heightIn(min = 18.dp)
+                        } else {
+                            Modifier.height(18.dp)
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     MetadataIcons(track = track)
@@ -1723,15 +1783,7 @@ fun QueueScreen(
 
     val totalDuration =
         remember(uiState.queueItems, uiState.queueEntryKeys, uiState.currentQueueIndex, uiState.duration) {
-            val durations =
-                uiState.queueItems.mapIndexed { index, item ->
-                    if (uiState.queueEntryKeys[index] < 0) {
-                        0L
-                    } else {
-                        item.duration ?: uiState.duration.takeIf { index == uiState.currentQueueIndex && it > 0L }
-                    }
-                }
-            if (durations.any { it == null }) null else durations.filterNotNull().sumOf { it.coerceAtLeast(0L) }
+            queueTotalDuration(uiState.queueItems, uiState.queueEntryKeys, uiState.currentQueueIndex, uiState.duration)
         }
     val (queuedTracks, suggestedTracks) =
         remember(reorderableTracks, tracks) {
@@ -1783,7 +1835,7 @@ fun QueueScreen(
         }
 
     QueueScreen(
-        state = state,
+        queueState = state,
         session = session,
         isListenTogetherGuest = isListenTogetherGuest,
         onEvent = { event ->
@@ -1872,7 +1924,8 @@ fun QueueScreen(
                 }
 
                 QueueEvent.SelectAll -> {
-                    selectedEntryKeys = tracks.filter { !it.isSuggested && it.canRemove }.mapTo(mutableSetOf(), QueueTrack::entryKey)
+                    selectedEntryKeys =
+                        tracks.filter { !it.isSuggested && it.canRemove && !it.hiddenByAiLabel }.mapTo(mutableSetOf(), QueueTrack::entryKey)
                 }
 
                 QueueEvent.AddSelectedToPlaylist -> {
@@ -1942,45 +1995,47 @@ fun QueueScreen(
         val track = tracks.firstOrNull { it.entryKey == menuEntryKey }
         val song = viewModel.getQueueSong(menuEntryKey)
         if (track != null && song != null) {
-            platform.QueueMenu(
-                song = song.copy(thumbnail = track.thumbnailUrl ?: song.thumbnail),
-                durationText = track.durationText(track.entryKey == currentEntryKey, uiState.duration),
-                isLiked = track.isLiked,
-                onDismiss = { trackMenuEntryKey = null },
-                onRemoveFromQueue =
-                    if (track.canRemove && canControlPlayback) {
-                        { showRemovalUndo(viewModel.removeQueueEntry(menuEntryKey)) }
-                    } else {
-                        null
+            val appColorScheme = LocalPlayerAppColorScheme.current ?: MaterialTheme.colorScheme
+            MaterialTheme(colorScheme = appColorScheme) {
+                platform.QueueMenu(
+                    song = song.copy(thumbnail = track.thumbnailUrl ?: song.thumbnail),
+                    isLiked = track.isLiked,
+                    onDismiss = { trackMenuEntryKey = null },
+                    onRemoveFromQueue =
+                        if (track.canRemove && canControlPlayback) {
+                            { showRemovalUndo(viewModel.removeQueueEntry(menuEntryKey)) }
+                        } else {
+                            null
+                        },
+                    onPlayNext = {
+                        viewModel.playNextQueueEntry(menuEntryKey)
                     },
-                onPlayNext = {
-                    viewModel.playNextQueueEntry(menuEntryKey)
-                },
-                onStartRadio = {
-                    viewModel.startRadio(song)
-                },
-                onAddToQueue = {
-                    viewModel.addQueueEntry(menuEntryKey)
-                },
-                onLike = {
-                    viewModel.toggleLikeQueueEntry(menuEntryKey)
-                },
-                onGoToAlbum = song.album?.id?.let { albumId -> { onNavigateToAlbum(albumId) } },
-                onGoToArtist = onNavigateToArtist,
-                onShare = {
-                    viewModel.shareSong(song)
-                },
-                onAltShare = {
-                    viewModel.copySongLink(song)
-                },
-                onDownload = {
-                    downloadQueueSongs(setOf(menuEntryKey))
-                },
-                onNavigateToListenTogether = {
-                    platform.prepareListenTogetherQueueImport(song.title, listOf(song))
-                    onNavigateToListenTogether()
-                },
-            )
+                    onStartRadio = {
+                        viewModel.startRadio(song)
+                    },
+                    onAddToQueue = {
+                        viewModel.addQueueEntry(menuEntryKey)
+                    },
+                    onLike = {
+                        viewModel.toggleLikeQueueEntry(menuEntryKey)
+                    },
+                    onGoToAlbum = song.album?.id?.let { albumId -> { onNavigateToAlbum(albumId) } },
+                    onGoToArtist = onNavigateToArtist,
+                    onShare = {
+                        viewModel.shareSong(song)
+                    },
+                    onAltShare = {
+                        viewModel.copySongLink(song)
+                    },
+                    onDownload = {
+                        downloadQueueSongs(setOf(menuEntryKey))
+                    },
+                    onNavigateToListenTogether = {
+                        platform.prepareListenTogetherQueueImport(song.title, listOf(song))
+                        onNavigateToListenTogether()
+                    },
+                )
+            }
         } else {
             trackMenuEntryKey = null
         }

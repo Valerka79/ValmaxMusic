@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,8 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -43,12 +42,12 @@ import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -60,6 +59,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.carousel.CarouselDefaults
+import androidx.compose.material3.carousel.CarouselState
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.ripple
@@ -67,32 +71,39 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.metrolist.shared.constants.CarouselItemCornerRadius
 import com.metrolist.shared.constants.GridTileSpacing
 import com.metrolist.shared.constants.ListThumbnailSize
 import com.metrolist.shared.constants.currentGridThumbnailHeight
+import com.metrolist.shared.db.HistoryAlbumStatistic
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.albums
 import com.metrolist.shared.generated.resources.artists
@@ -105,6 +116,7 @@ import com.metrolist.shared.generated.resources.n_time
 import com.metrolist.shared.generated.resources.n_track
 import com.metrolist.shared.generated.resources.n_week
 import com.metrolist.shared.generated.resources.n_year
+import com.metrolist.shared.generated.resources.no_playable_items
 import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.refreshing
 import com.metrolist.shared.generated.resources.see_all
@@ -128,12 +140,18 @@ import com.metrolist.shared.generated.resources.statistics_play_count_duration
 import com.metrolist.shared.generated.resources.statistics_plays
 import com.metrolist.shared.generated.resources.statistics_plays_label
 import com.metrolist.shared.generated.resources.statistics_time
+import com.metrolist.shared.generated.resources.wrapped
+import com.metrolist.shared.generated.resources.wrapped_short
+import com.metrolist.shared.settings.AiSongLabels
+import com.metrolist.shared.ui.components.CollapsingTopAppBar
+import com.metrolist.shared.ui.components.DropdownMenu
 import com.metrolist.shared.ui.components.ExpressiveFilterChip
 import com.metrolist.shared.ui.components.HeaderPlaybackButtons
 import com.metrolist.shared.ui.components.LoadingScreen
 import com.metrolist.shared.ui.components.RefreshIndicator
 import com.metrolist.shared.ui.components.ScrollingFabState
 import com.metrolist.shared.ui.components.images.AsyncImage
+import com.metrolist.shared.ui.components.isHiddenByAiLabel
 import com.metrolist.shared.ui.components.rememberScrollingFabState
 import com.metrolist.shared.ui.components.withStaticCorners
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -142,6 +160,7 @@ import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import com.metrolist.shared.ui.navigation.acceptsInput
 import com.metrolist.shared.ui.navigation.blockInput
 import com.metrolist.shared.ui.navigation.rememberNavigationMotion
+import com.metrolist.shared.ui.playback.LocalPlaybackController
 import com.metrolist.shared.ui.statistics.ActivityHeatmap
 import com.metrolist.shared.ui.statistics.HourlyActivityChart
 import com.metrolist.shared.ui.statistics.StatisticsDateRange
@@ -150,21 +169,34 @@ import com.metrolist.shared.ui.statistics.StatisticsPeriodMode
 import com.metrolist.shared.ui.statistics.StatisticsShareDialog
 import com.metrolist.shared.ui.statistics.calendarRange
 import com.metrolist.shared.ui.statistics.canExportStatistics
+import com.metrolist.shared.ui.statistics.statisticsAlbumSongs
 import com.metrolist.shared.ui.statistics.statisticsDateRangeLabel
 import com.metrolist.shared.ui.theme.ComponentShapes
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.ui.utils.DragScrollableColumn
+import com.metrolist.shared.ui.utils.carouselCaption
 import com.metrolist.shared.ui.utils.carouselScroll
 import com.metrolist.shared.ui.utils.desktopArrowScroll
+import com.metrolist.shared.ui.utils.rememberGalleryFlingBehavior
 import com.metrolist.shared.ui.utils.segmentedGroupShape
 import com.metrolist.shared.ui.utils.toPolygonShape
 import com.metrolist.shared.utils.formatDuration
 import com.metrolist.shared.utils.isPullToRefreshSupported
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.Month
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.plus
+import kotlinx.datetime.todayIn
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+import kotlin.time.Clock
 
 enum class StatisticsPeriod {
     WEEK,
@@ -189,6 +221,7 @@ data class StatisticsItem(
     val circularArtwork: Boolean = false,
     val isClickable: Boolean = true,
     val rankedTitle: String = title,
+    val album: HistoryAlbumStatistic? = null,
 )
 
 data class StatisticsUiState(
@@ -215,7 +248,7 @@ fun StatisticsScreen(
     onPeriodSelected: (StatisticsPeriod) -> Unit,
     onModeSelected: (StatisticsPeriodMode) -> Unit,
     onDateRangeSelected: (StatisticsDateRange) -> Unit,
-    onPlayAll: (shuffle: Boolean) -> Unit,
+    onPlayTracks: (shuffle: Boolean) -> Unit,
     onRefresh: (() -> Unit)?,
     exportLabel: String,
     onExport: suspend (ImageBitmap) -> Boolean,
@@ -227,6 +260,8 @@ fun StatisticsScreen(
     modifier: Modifier = Modifier,
     bottomContentPadding: Dp = 0.dp,
     onArtistVisible: (suspend (StatisticsItem) -> Unit)? = null,
+    artistLookupGeneration: Int = 0,
+    onOpenWrapped: (() -> Unit)? = null,
 ) {
     var detail by remember { mutableStateOf<StatisticsDetail?>(null) }
     val openDetail: (StatisticsDetail) -> Unit = onOpenDetail ?: { detail = it }
@@ -245,15 +280,27 @@ fun StatisticsScreen(
         )
     }
     val listState = rememberLazyListState()
-    val tracksState = rememberLazyListState()
-    val albumsState = rememberLazyListState()
-    val artistsState = rememberLazyListState()
+    val visibleTracks = visibleStatisticsTracks(state.tracks)
+    val tracksState = rememberCarouselState { visibleTracks.size.coerceAtMost(500) }
+    val albumsState = rememberCarouselState { state.albums.size.coerceAtMost(500) }
+    val artistsState = rememberCarouselState { state.artists.size.coerceAtMost(500) }
     val isLoading by rememberUpdatedState(state.isLoading)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val today by produceState(Clock.System.todayIn(TimeZone.currentSystemDefault()), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                val zone = TimeZone.currentSystemDefault()
+                value = Clock.System.todayIn(zone)
+                delay(value.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone) - Clock.System.now())
+            }
+        }
+    }
     LaunchedEffect(state.period, state.mode, state.dateRange) {
         snapshotFlow { isLoading }.first { !it }
-        tracksState.requestScrollToItem(0)
-        albumsState.requestScrollToItem(0)
-        artistsState.requestScrollToItem(0)
+        // Off-screen carousels wait for layout, so reset each one independently.
+        launch { tracksState.scrollToItem(0) }
+        launch { albumsState.scrollToItem(0) }
+        launch { artistsState.scrollToItem(0) }
     }
     AnimatedContent(
         targetState = detail,
@@ -281,23 +328,44 @@ fun StatisticsScreen(
                     onItemClick = onItemClick,
                     onPlayItem = onPlayItem,
                     onItemMenu = onItemMenu,
-                    onPlayAll = onPlayAll,
+                    onPlayTracks = onPlayTracks,
                     isLoading = state.isLoading,
                     errorMessage = state.errorMessage,
                     contentPadding = PaddingValues(bottom = bottomContentPadding),
                     onArtistVisible = onArtistVisible,
+                    artistLookupGeneration = artistLookupGeneration,
                 )
             } else {
                 Surface(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize()) {
-                        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                onNavigateBack?.let { BackButton(it) }
-                                Spacer(Modifier.weight(1f))
-                            }
+                        val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+                        Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
+                            val showWrapped =
+                                (today.month == Month.DECEMBER && today.day >= 3) || (today.month == Month.JANUARY && today.day == 1)
+                            CollapsingTopAppBar(
+                                title = stringResource(Res.string.statistics),
+                                navigationIcon = { onNavigateBack?.let { BackButton(it) } },
+                                actions = {
+                                    if (showWrapped) {
+                                        onOpenWrapped?.let { open ->
+                                            FilledTonalButton(
+                                                onClick = open,
+                                                shapes = ButtonDefaults.shapes(),
+                                                modifier = Modifier.padding(end = 16.dp),
+                                            ) {
+                                                val collapsed = scrollBehavior.state.collapsedFraction > 0.5f
+                                                Text(stringResource(if (collapsed) Res.string.wrapped_short else Res.string.wrapped))
+                                            }
+                                        }
+                                    }
+                                },
+                                colors =
+                                    TopAppBarDefaults.topAppBarColors(
+                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    ),
+                                scrollBehavior = scrollBehavior,
+                            )
                             StatisticsRefreshIndicator(state.isLoading && state.hasLoaded)
                             state.errorMessage?.let {
                                 Text(
@@ -349,18 +417,13 @@ fun StatisticsScreen(
                                     item {
                                         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text(
-                                                stringResource(Res.string.statistics),
-                                                style = MaterialTheme.typography.headlineLarge,
-                                                modifier = Modifier.semantics { heading() },
-                                            )
-                                            Text(
                                                 statisticsSummary(state),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                             Button(
-                                                onClick = { onPlayAll(true) },
-                                                enabled = !state.isLoading && state.errorMessage == null && state.tracks.isNotEmpty(),
+                                                onClick = { onPlayTracks(true) },
+                                                enabled = !state.isLoading && state.errorMessage == null && visibleTracks.isNotEmpty(),
                                                 modifier =
                                                     Modifier
                                                         .fillMaxWidth()
@@ -380,7 +443,7 @@ fun StatisticsScreen(
                                         item { LoadingScreen(Modifier.fillMaxWidth().height(160.dp)) }
                                     } else {
                                         item {
-                                            StatisticsCarousel(trackCount(state.tracks.size), state.tracks, tracksState, onItemClick, {
+                                            StatisticsCarousel(trackCount(visibleTracks.size), visibleTracks, tracksState, onItemClick, {
                                                 openDetail(StatisticsDetail.TRACKS)
                                             }, onItemMenu)
                                         }
@@ -392,7 +455,7 @@ fun StatisticsScreen(
                                         item {
                                             StatisticsCarousel(artistCount(state.artistCount), state.artists, artistsState, onItemClick, {
                                                 openDetail(StatisticsDetail.ARTISTS)
-                                            }, onItemMenu, onArtistVisible)
+                                            }, onItemMenu, onArtistVisible, artistLookupGeneration)
                                         }
                                         item { StatisticsCard(stringResource(Res.string.statistics_overview)) { SummaryGrid(state) } }
                                         item {
@@ -682,7 +745,7 @@ fun StatisticsDetailScreen(
     detail: StatisticsDetail,
     items: List<StatisticsItem>,
     onNavigateBack: () -> Unit,
-    onPlayAll: (shuffle: Boolean) -> Unit,
+    onPlayTracks: (shuffle: Boolean) -> Unit,
     onItemClick: ((StatisticsItem) -> Unit)? = null,
     onPlayItem: ((StatisticsItem) -> Unit)? = null,
     onItemMenu: ((StatisticsItem) -> Unit)? = null,
@@ -692,13 +755,52 @@ fun StatisticsDetailScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     modifier: Modifier = Modifier,
     onArtistVisible: (suspend (StatisticsItem) -> Unit)? = null,
+    artistLookupGeneration: Int = 0,
 ) {
+    val visibleItems = if (detail == StatisticsDetail.TRACKS) visibleStatisticsTracks(items) else items
+    val playback = LocalPlaybackController.current
+    val scope = rememberCoroutineScope()
+    val pendingPlay = rememberPendingCollectionPlayState(detail)
+    var loadingAlbums by remember { mutableStateOf(false) }
+    var noPlayableAlbums by remember(items) { mutableStateOf(false) }
+
+    fun play(shuffle: Boolean) {
+        if (detail == StatisticsDetail.TRACKS) return onPlayTracks(shuffle)
+        if (detail != StatisticsDetail.ALBUMS || loadingAlbums) return
+
+        val generation = playback.reserveExplicitPlaybackGeneration()
+        pendingPlay.track(
+            scope.launch {
+                loadingAlbums = true
+                noPlayableAlbums = false
+                try {
+                    val songs = statisticsAlbumSongs(items.mapNotNull { it.album })
+                    if (generation != playback.explicitPlaybackGeneration) return@launch
+                    when {
+                        songs.isEmpty() -> noPlayableAlbums = true
+                        shuffle -> playback.shuffleQueueAtGeneration(generation, songs)
+                        else -> playback.playQueueAtGeneration(generation, songs)
+                    }
+                } finally {
+                    loadingAlbums = false
+                }
+            },
+        )
+    }
+
+    val openMenu =
+        onItemMenu?.let { show ->
+            { item: StatisticsItem ->
+                pendingPlay.cancel()
+                show(item)
+            }
+        }
     val listState = rememberLazyListState()
     val alpha by animateFloatAsState(if (isLoading) 0.7f else 1f, MaterialTheme.motionScheme.defaultEffectsSpec())
     Surface(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) { BackButton(onNavigateBack) }
-            StatisticsRefreshIndicator(isLoading)
+            StatisticsRefreshIndicator(isLoading || loadingAlbums)
             errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
             DragScrollableColumn(
                 state = listState,
@@ -710,28 +812,33 @@ fun StatisticsDetailScreen(
                     Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text(
                             when (detail) {
-                                StatisticsDetail.TRACKS -> trackCount(count)
+                                StatisticsDetail.TRACKS -> trackCount(visibleItems.size)
                                 StatisticsDetail.ALBUMS -> albumCount(count)
                                 StatisticsDetail.ARTISTS -> artistCount(count)
                             },
                             style = MaterialTheme.typography.headlineLarge,
                             modifier = Modifier.semantics { heading() },
                         )
-                        HeaderPlaybackButtons(
-                            onPlayAll = { onPlayAll(false) },
-                            onShuffle = { onPlayAll(true) },
-                            playLabel = stringResource(Res.string.play),
-                            shuffleLabel = stringResource(Res.string.shuffle),
-                            buttonHeight = ButtonDefaults.MediumContainerHeight,
-                            modifier = Modifier.fillMaxWidth(),
-                            playFirst = true,
-                            tonalShuffle = true,
-                            enabled = !isLoading && errorMessage == null && items.isNotEmpty(),
-                        )
+                        if (detail != StatisticsDetail.ARTISTS) {
+                            HeaderPlaybackButtons(
+                                onPlayAll = { play(false) },
+                                onShuffle = { play(true) },
+                                playLabel = stringResource(Res.string.play),
+                                shuffleLabel = stringResource(Res.string.shuffle),
+                                buttonHeight = ButtonDefaults.MediumContainerHeight,
+                                modifier = Modifier.fillMaxWidth(),
+                                playFirst = true,
+                                tonalShuffle = true,
+                                enabled = !isLoading && !loadingAlbums && errorMessage == null && visibleItems.isNotEmpty(),
+                            )
+                            if (noPlayableAlbums) {
+                                Text(stringResource(Res.string.no_playable_items), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
                         HorizontalDivider()
                     }
                 }
-                if (items.isEmpty() && !isLoading && errorMessage == null) {
+                if (visibleItems.isEmpty() && !isLoading && errorMessage == null) {
                     item {
                         Text(
                             stringResource(Res.string.statistics_no_data),
@@ -739,23 +846,27 @@ fun StatisticsDetailScreen(
                         )
                     }
                 }
-                itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
-                    LaunchedEffect(item.id) { if (item.circularArtwork) onArtistVisible?.invoke(item) }
+                itemsIndexed(visibleItems, key = { _, item -> item.id }) { index, item ->
+                    if (detail == StatisticsDetail.TRACKS) isHiddenByAiLabel(item.id.removePrefix("track:"))
+                    LaunchedEffect(item.id, artistLookupGeneration) { if (item.circularArtwork) onArtistVisible?.invoke(item) }
                     val interactions = remember { MutableInteractionSource() }
                     val pressed by interactions.collectIsPressedAsState()
-                    val shape = segmentedGroupShape(index == 0, index == items.lastIndex, pressed)
+                    val shape = segmentedGroupShape(index == 0, index == visibleItems.lastIndex, pressed)
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clip(shape)
                             .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .artworkMenuActions(onItemMenu?.let { { it(item) } })
+                            .artworkMenuActions(openMenu?.let { { it(item) } })
                             .combinedClickable(
                                 enabled = !isLoading && item.isClickable,
                                 interactionSource = interactions,
                                 indication = ripple(),
-                                onClick = { (onItemClick ?: onPlayItem)?.invoke(item) },
-                                onLongClick = onItemMenu?.let { { it(item) } },
+                                onClick = {
+                                    pendingPlay.cancel()
+                                    (onItemClick ?: onPlayItem)?.invoke(item)
+                                },
+                                onLongClick = openMenu?.let { { it(item) } },
                             ).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -776,7 +887,7 @@ fun StatisticsDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        onItemMenu?.let { menu ->
+                        openMenu?.let { menu ->
                             IconButton(onClick = { menu(item) }, enabled = !isLoading, shapes = IconButtonDefaults.shapes()) {
                                 Icon(MetrolistIcons.Default.MoreVert, stringResource(Res.string.more_options_for, item.title))
                             }
@@ -875,14 +986,23 @@ internal fun statisticsArtworkShape(
     }
 
 @Composable
+private fun visibleStatisticsTracks(items: List<StatisticsItem>): List<StatisticsItem> {
+    val hidden = AiSongLabels.hiddenIds
+    return remember(items, hidden) {
+        if (hidden.isEmpty()) items else items.filterNot { it.id.removePrefix("track:") in hidden }
+    }
+}
+
+@Composable
 private fun StatisticsCarousel(
     title: String,
     items: List<StatisticsItem>,
-    carouselState: LazyListState,
+    carouselState: CarouselState,
     onItemClick: (StatisticsItem) -> Unit,
     onOpenDetail: () -> Unit,
     onItemMenu: ((StatisticsItem) -> Unit)? = null,
     onItemVisible: (suspend (StatisticsItem) -> Unit)? = null,
+    artistLookupGeneration: Int = 0,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -920,31 +1040,37 @@ private fun StatisticsCarousel(
                     MaterialTheme.typography.bodySmall.lineHeight
                         .toDp()
                 }
-            LazyRow(
+            val carouselFling = rememberGalleryFlingBehavior(CarouselDefaults.multiBrowseFlingBehavior(carouselState))
+            HorizontalMultiBrowseCarousel(
                 state = carouselState,
+                flingBehavior = carouselFling,
+                preferredItemWidth = size,
+                itemSpacing = GridTileSpacing,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(size + 6.dp + titleHeight + subtitleHeight)
-                        .semantics { role = Role.Carousel }
-                        .carouselScroll(carouselState),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(GridTileSpacing),
-            ) {
-                itemsIndexed(items.take(500), key = { _, item -> item.id }) { index, item ->
-                    LaunchedEffect(item.id) { onItemVisible?.invoke(item) }
-                    val shape = statisticsArtworkShape(item, index)
-                    Column(
-                        Modifier
-                            .width(size)
-                            .artworkMenuActions(onItemMenu?.let { { it(item) } })
-                            .combinedClickable(enabled = item.isClickable, role = Role.Button, onClick = {
-                                onItemClick(item)
-                            }, onLongClick = onItemMenu?.let { { it(item) } }),
-                    ) {
-                        Box(Modifier.size(size)) {
-                            AsyncImage(item.thumbnailUrl, Modifier.fillMaxSize(), shape = shape)
-                        }
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(CarouselItemCornerRadius))
+                        .carouselScroll(carouselState, carouselFling),
+                contentPadding = PaddingValues(0.dp),
+            ) { index ->
+                val item = items[index]
+                if (item.id.startsWith("track:")) isHiddenByAiLabel(item.id.removePrefix("track:"))
+                LaunchedEffect(item.id, artistLookupGeneration) { onItemVisible?.invoke(item) }
+                val shape = statisticsArtworkShape(item, index)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clipToBounds()
+                        .artworkMenuActions(onItemMenu?.let { { it(item) } })
+                        .combinedClickable(enabled = item.isClickable, role = Role.Button, onClick = {
+                            onItemClick(item)
+                        }, onLongClick = onItemMenu?.let { { it(item) } }),
+                ) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).maskClip(shape)) {
+                        AsyncImage(item.thumbnailUrl, Modifier.fillMaxSize())
+                    }
+                    Column(Modifier.carouselCaption(carouselItemDrawInfo)) {
                         Spacer(Modifier.height(6.dp))
                         Text(
                             item.rankedTitle,

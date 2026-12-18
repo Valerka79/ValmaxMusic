@@ -12,11 +12,14 @@ import com.metrolist.shared.db.HistoryArtistCredit
 import com.metrolist.shared.db.HistoryBucket
 import com.metrolist.shared.db.HistoryCatalogNames
 import com.metrolist.shared.db.HistoryOrderRow
+import com.metrolist.shared.db.HistoryPlay
 import com.metrolist.shared.db.HistorySnapshotCredit
+import com.metrolist.shared.db.HistorySnapshotNames
 import com.metrolist.shared.db.HistorySongCount
 import com.metrolist.shared.db.HistoryStatGroup
 import com.metrolist.shared.db.HistorySyncRow
 import com.metrolist.shared.db.HistoryTotals
+import com.metrolist.shared.db.LastPlay
 import com.metrolist.shared.db.entities.Event
 import com.metrolist.shared.db.entities.EventWithSong
 import com.metrolist.shared.db.entities.HistoryProvenance
@@ -32,6 +35,9 @@ interface HistoryDao {
     @Query("SELECT encodedValue FROM history_stat_exclusion WHERE kind = 'prepared' AND value = 'scope'")
     suspend fun historyExclusionScope(): String?
 
+    @Query("SELECT DISTINCT songId FROM event WHERE songId IN (:ids)")
+    suspend fun playedSongIds(ids: List<String>): List<String>
+
     @Query("DELETE FROM history_stat_exclusion")
     suspend fun clearHistoryStatExclusions()
 
@@ -40,6 +46,9 @@ interface HistoryDao {
 
     @RawQuery
     suspend fun historySyncRows(query: RoomRawQuery): List<HistorySyncRow>
+
+    @RawQuery
+    suspend fun lastPlays(query: RoomRawQuery): List<LastPlay>
 
     @RawQuery
     suspend fun historySongCounts(query: RoomRawQuery): List<HistorySongCount>
@@ -53,10 +62,10 @@ interface HistoryDao {
     fun songListeningTotals(songId: String): Flow<HistoryTotals>
 
     @RawQuery
-    suspend fun historyStatsTotals(query: RoomRawQuery): HistoryTotals
+    suspend fun historyStatBuckets(query: RoomRawQuery): List<HistoryBucket>
 
     @RawQuery
-    suspend fun historyStatBuckets(query: RoomRawQuery): List<HistoryBucket>
+    suspend fun historyPlays(query: RoomRawQuery): List<HistoryPlay>
 
     @Query(
         "SELECT m.songId, a.id, a.name, a.thumbnailUrl FROM song_artist_map m JOIN artist a ON a.id = m.artistId WHERE m.songId IN (:songIds) ORDER BY m.songId, m.position",
@@ -70,6 +79,17 @@ interface HistoryDao {
         sinceMs: Long,
         untilMs: Long,
     ): List<HistorySnapshotCredit>
+
+    @Query(
+        """
+        SELECT DISTINCT h.title, h.artists, h.artistNamesJson
+        FROM history_stat_exclusion b
+        JOIN event e ON e.songId = b.value
+        JOIN history_snapshot h ON h.eventId = e.id
+        WHERE b.kind = 'song'
+        """,
+    )
+    suspend fun excludedHistorySnapshotNames(): List<HistorySnapshotNames>
 
     @Query(
         "SELECT m.songId, a.id, a.name, a.thumbnailUrl FROM song_artist_map m JOIN artist a ON a.id = m.artistId WHERE m.artistId IN (:ids) AND EXISTS (SELECT 1 FROM event e WHERE e.songId = m.songId AND e.timestamp BETWEEN :sinceMs AND :untilMs)",
@@ -114,7 +134,11 @@ interface HistoryDao {
 
     @Transaction
     @Query(
-        "SELECT * FROM recognition_history WHERE title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' ORDER BY recognizedAt DESC",
+        """
+        SELECT * FROM recognition_history
+        WHERE instr(lower(title), lower(:query)) > 0 OR instr(lower(artist), lower(:query)) > 0
+        ORDER BY recognizedAt DESC
+        """,
     )
     fun searchRecognitionHistory(query: String): Flow<List<RecognitionHistory>>
 

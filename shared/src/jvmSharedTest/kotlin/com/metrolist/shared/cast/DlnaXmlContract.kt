@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayInputStream
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.charset.Charset
 import java.util.concurrent.CopyOnWriteArrayList
@@ -16,6 +17,8 @@ import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 abstract class DlnaXmlContract {
@@ -38,10 +41,51 @@ abstract class DlnaXmlContract {
     fun sonosDescriptorUsesNonAsciiRoomName() = verifyDescriptor(Charsets.UTF_8, sonos = true)
 
     @Test
+    fun sonosMdnsUsesOnlyTheResolvedSpeakersDescription() {
+        val addresses = listOf(InetAddress.getByName("fe80::1"), InetAddress.getByName("192.168.1.20"))
+
+        fun resolve(location: String?) = mdnsCastDevice(CastProtocol.SONOS, "Living Room", addresses, 1443, null, location)
+
+        val location = "http://192.168.1.20:1400/xml/device_description.xml"
+        assertEquals(location, resolve(null)?.endpoint)
+        assertEquals("$location?version=1", resolve("$location?version=1")?.endpoint)
+        assertNull(resolve("http://192.168.1.21:1400/xml/device_description.xml"))
+        assertNull(resolve("http://user@192.168.1.20:1400/xml/device_description.xml"))
+    }
+
+    @Test
+    fun sonosGroupUsesDiscoveredCoordinatorWhenTopologyOmitsItsLocation() =
+        runBlocking {
+            Receiver(sonos = true).use { receiver ->
+                val soundbar =
+                    CastDevice("dlna:uuid:RINCON_ARC", "Living Room", CastProtocol.SONOS, "127.0.0.1", receiver.port, receiver.location)
+                val surround = soundbar.copy(id = "dlna:uuid:RINCON_REAR", name = "Rear")
+                receiver.zoneGroupState =
+                    """
+                    <ZoneGroups>
+                      <ZoneGroup Coordinator="RINCON_ARC">
+                        <ZoneGroupMember UUID="RINCON_ARC" ZoneName="Living Room">
+                          <Satellite UUID="RINCON_REAR" ZoneName="Rear" Invisible="1"/>
+                        </ZoneGroupMember>
+                        <ZoneGroupMember UUID="RINCON_TWO" ZoneName="Kitchen"/>
+                      </ZoneGroup>
+                    </ZoneGroups>
+                    """.trimIndent()
+                assertEquals(listOf(soundbar.copy(name = "Living Room + Kitchen")), sonosGroupDevices(listOf(soundbar, surround)))
+            }
+        }
+
+    @Test
     fun utf8SoapResponsesAllowSeekAndAutoplay() = verifyLoad(Charsets.UTF_8)
 
     @Test
     fun utf16SoapResponsesAllowSeekAndAutoplay() = verifyLoad(Charsets.UTF_16)
+
+    @Test
+    fun knownDurationIsSentInDidlLite() = verifyLoad(Charsets.UTF_8, durationMs = 180_000L)
+
+    @Test
+    fun unknownDurationOmitsDidlLiteDurationAttribute() = verifyLoad(Charsets.UTF_8, durationMs = 0L)
 
     @Test
     fun utf8InternalDoctypeIsRejected() = verifyDoctypeRejected(Charsets.UTF_8, external = false)
@@ -97,48 +141,56 @@ abstract class DlnaXmlContract {
         }
     }
 
-    private fun verifyLoad(charset: Charset) =
-        runBlocking {
-            Receiver(charset).use { receiver ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                val session = DlnaSession(scope, receiver.location)
-                val media =
-                    CastMedia(
-                        "Canção & música",
+    private fun verifyLoad(
+        charset: Charset,
+        durationMs: Long = 180_000L,
+    ) = runBlocking {
+        Receiver(charset, trackDuration = if (durationMs > 0L) "00:03:00" else "00:00:00").use { receiver ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = DlnaSession(scope, receiver.location)
+            val media =
+                CastMedia(
+                    "Canção & música",
+                    null,
+                    PlaybackResource(
+                        "song",
+                        "https://r1.googlevideo.com/videoplayback",
+                        emptyMap(),
                         null,
-                        PlaybackResource(
-                            "song",
-                            "https://r1.googlevideo.com/videoplayback",
-                            emptyMap(),
-                            null,
-                            null,
-                            contentLengthBytes = 1024L,
-                            mimeType = "audio/mp4",
-                        ),
-                        180_000L,
-                    )
-                try {
-                    session.load("${receiver.baseUrl}/audio?a=1&b=2", media, 42_000L, true, 0.9f, 7L)
-                    assertEquals(listOf("SetAVTransportURI", "Seek", "Play", "GetVolume"), receiver.actions.take(4))
-                    assertTrue(
-                        receiver.requests
-                            .single { it.first == "Seek" }
-                            .second
-                            .contains("<Target>00:00:42</Target>"),
-                    )
-                    val state = session.state.value
-                    assertTrue(state.connected)
-                    assertTrue(state.isPlaying)
-                    assertEquals(42_000L, state.positionMs)
-                    assertEquals(180_000L, state.durationMs)
-                    assertEquals(0.25f, state.volume)
-                    assertEquals(7L, state.mediaGeneration)
-                } finally {
-                    session.close()
-                    scope.cancel()
+                        null,
+                        contentLengthBytes = 1024L,
+                        mimeType = "audio/mp4",
+                    ),
+                    durationMs,
+                )
+            try {
+                session.load("${receiver.baseUrl}/audio?a=1&b=2", media, 42_000L, true, 0.9f, 7L)
+                assertEquals(listOf("SetAVTransportURI", "Seek", "Play", "GetVolume"), receiver.actions.take(4))
+                assertTrue(
+                    receiver.requests
+                        .single { it.first == "Seek" }
+                        .second
+                        .contains("<Target>00:00:42</Target>"),
+                )
+                val state = session.state.value
+                assertTrue(state.connected)
+                assertTrue(state.isPlaying)
+                assertEquals(42_000L, state.positionMs)
+                assertEquals(durationMs, state.durationMs)
+                val didl = receiver.requests.single { it.first == "SetAVTransportURI" }.second
+                if (durationMs > 0L) {
+                    assertTrue(didl.contains("duration=&quot;00:03:00&quot;"))
+                } else {
+                    assertFalse(didl.contains("duration"))
                 }
+                assertEquals(0.25f, state.volume)
+                assertEquals(7L, state.mediaGeneration)
+            } finally {
+                session.close()
+                scope.cancel()
             }
         }
+    }
 
     private fun verifyDoctypeRejected(
         charset: Charset,
@@ -184,13 +236,18 @@ abstract class DlnaXmlContract {
         private val charset: Charset = Charsets.UTF_8,
         namespaced: Boolean = true,
         sonos: Boolean = false,
+        private val trackDuration: String = "00:03:00",
     ) : AutoCloseable {
         private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        val baseUrl = "http://127.0.0.1:${server.address.port}"
+        val port = server.address.port
+        val baseUrl = "http://127.0.0.1:$port"
         val location = "$baseUrl/descriptor"
         val actions = CopyOnWriteArrayList<String>()
         val requests = CopyOnWriteArrayList<Pair<String, String>>()
         val externalRequests = AtomicInteger()
+
+        @Volatile
+        var zoneGroupState = ""
 
         @Volatile
         var externalBody = "<!ELEMENT root ANY>"
@@ -222,12 +279,18 @@ abstract class DlnaXmlContract {
                             requests += action to request
                             val fields =
                                 when (action) {
+                                    "GetZoneGroupState" -> "<ZoneGroupState><![CDATA[$zoneGroupState]]></ZoneGroupState>"
                                     "GetVolume" -> "<CurrentVolume>25</CurrentVolume>"
-                                    "GetPositionInfo" -> "<RelTime>00:00:42</RelTime><TrackDuration>00:03:00</TrackDuration>"
+                                    "GetPositionInfo" -> "<RelTime>00:00:42</RelTime><TrackDuration>$trackDuration</TrackDuration>"
                                     "GetTransportInfo" -> "<CurrentTransportState>PLAYING</CurrentTransportState>"
                                     else -> ""
                                 }
-                            val service = if (action == "GetVolume") RENDERING_CONTROL else AV_TRANSPORT
+                            val service =
+                                when (action) {
+                                    "GetZoneGroupState" -> "urn:schemas-upnp-org:service:ZoneGroupTopology:1"
+                                    "GetVolume" -> RENDERING_CONTROL
+                                    else -> AV_TRANSPORT
+                                }
                             (
                                 xmlDeclaration(charset) +
                                     "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" " +

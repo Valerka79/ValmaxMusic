@@ -114,11 +114,51 @@ suspend fun MusicDatabase.cacheRemotePlaylist(
             isAutoSync = true,
         )
     dao.upsert(entity)
+    val existingMappings =
+        dao
+            .playlistSongs(entity.id)
+            .first()
+            .map { it.map }
+            .toMutableList()
     dao.clearPlaylist(entity.id)
+    val existingById = existingMappings.associateBy { it.id }
+    val existingBySetVideoId = existingMappings.mapNotNull { m -> m.setVideoId?.let { it to m } }.toMap()
+    val matches = mutableMapOf<Int, PlaylistSongMap>()
+    val claimed = mutableSetOf<Int>()
     songs.forEachIndexed { index, song ->
-        dao.upsertHistorySong(song)
-        dao.insert(PlaylistSongMap(playlistId = entity.id, songId = song.id, position = index, setVideoId = song.playlistSetVideoId))
+        val mapping =
+            song.playlistLocalMappingId?.let { id -> existingById[id] }
+                ?: song.playlistSetVideoId?.let { token -> existingBySetVideoId[token] }
+        if (mapping != null && claimed.add(mapping.id)) matches[index] = mapping
     }
+    val unmatchedBySongId = existingMappings.filterNot { it.id in claimed }.groupBy { it.songId }
+    songs.indices.filterNot(matches::containsKey).groupBy { songs[it].id }.forEach { (songId, indices) ->
+        val old = unmatchedBySongId[songId].orEmpty()
+        if (indices.size == old.size) {
+            indices.zip(old).forEach { (index, mapping) ->
+                val token = songs[index].playlistSetVideoId
+                if (token == null || mapping.setVideoId == null || token == mapping.setVideoId) matches[index] = mapping
+            }
+        }
+    }
+    dao.upsertHistorySongs(songs)
+    songs.forEachIndexed { index, song ->
+        val existingMapping = matches[index]
+        dao.insert(
+            PlaylistSongMap(
+                id = existingMapping?.id ?: 0,
+                playlistId = entity.id,
+                songId = song.id,
+                position = index,
+                setVideoId = song.playlistSetVideoId,
+            ),
+        )
+    }
+    // Adds still waiting to be resent stay listed after the snapshot unless it already contains them.
+    val listed = songs.mapTo(HashSet()) { it.id }
+    val pending = existingMappings.filter { it.pendingAccountKey != null && it.songId !in listed }
+    pending.forEachIndexed { index, mapping -> dao.insert(mapping.copy(position = songs.size + index)) }
+    if (pending.isNotEmpty()) dao.update(entity.copy(remoteSongCount = songs.size + pending.size))
 }
 
 internal suspend fun MusicDatabase.repairRemotePlaylistMembership(
@@ -195,11 +235,12 @@ suspend fun MusicDatabase.loadAndCachePlaylist(
     repository: YouTubeRepository,
     id: String,
     onFirstPage: suspend (PlaylistPage) -> Unit = {},
-): Map<String, List<YTItem>> = loadAndCachePlaylistPage(repository, id, onFirstPage).sections
+): Map<String, List<YTItem>> = loadAndCachePlaylistPage(repository, id, onFirstPage = onFirstPage).sections
 
 suspend fun MusicDatabase.loadAndCachePlaylistPage(
     repository: YouTubeRepository,
     id: String,
+    shouldCache: () -> Boolean = { true },
     onFirstPage: suspend (PlaylistPage) -> Unit = {},
 ): PlaylistPage {
     val remoteId = dao().findPlaylistEntity(id)?.browseId ?: id
@@ -207,7 +248,7 @@ suspend fun MusicDatabase.loadAndCachePlaylistPage(
     onFirstPage(firstPage)
     val page = repository.completePlaylistPage(firstPage, applyContentFilters = false)
     val header = checkNotNull(page.sections["header"]?.firstOrNull() as? PlaylistItem)
-    if (!page.isOffline) cacheRemotePlaylist(id, header, page.songs)
+    if (!page.isOffline && shouldCache()) cacheRemotePlaylist(id, header, page.songs)
     return page.copy(sections = page.sections + ("header" to listOf(header)))
 }
 

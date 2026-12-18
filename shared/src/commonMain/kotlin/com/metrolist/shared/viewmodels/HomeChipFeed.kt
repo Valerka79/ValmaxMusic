@@ -34,8 +34,8 @@ class HomePaginationTrigger {
     ): Boolean {
         val ready =
             nearEnd && !state.isLoading && !state.isRefreshing && !state.isRestoringCache && !state.isRevalidating &&
-                !state.isContentLoading && !state.isLoadingMore && !state.loadMoreError
-        return shouldLoad(state.homePaginationKey.takeIf { ready }, scrollRevision, state.isLoadingMore)
+                !state.isContentLoading && !state.isAllContentPending && !state.isLoadingMore && !state.loadMoreError
+        return shouldLoad(if (ready) state.homePaginationKey else null, scrollRevision, state.isLoadingMore)
     }
 
     fun shouldLoad(

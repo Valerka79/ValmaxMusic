@@ -3,8 +3,12 @@
 package com.metrolist.android.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -75,6 +79,7 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -132,6 +137,7 @@ import com.metrolist.android.playback.LocalPlayerConnection
 import com.metrolist.android.recognition.MusicRecognitionService
 import com.metrolist.android.recognition.RecognitionWidgetService
 import com.metrolist.android.ui.screens.settings.SettingsSubScreen
+import com.metrolist.android.utils.startActivitySafely
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.RecognitionHistory
 import com.metrolist.shared.db.entities.toSongItem
@@ -160,6 +166,7 @@ import com.metrolist.shared.generated.resources.recognition_history
 import com.metrolist.shared.generated.resources.recognition_history_earlier
 import com.metrolist.shared.generated.resources.recognition_history_save_failed
 import com.metrolist.shared.generated.resources.recognition_listening_hint
+import com.metrolist.shared.generated.resources.recognition_listening_internal_hint
 import com.metrolist.shared.generated.resources.recognition_match_found
 import com.metrolist.shared.generated.resources.recognition_microphone_permission_description
 import com.metrolist.shared.generated.resources.recognition_microphone_permission_not_granted
@@ -182,10 +189,13 @@ import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.AlertDialog
 import com.metrolist.shared.ui.components.HistoryEntryGroupPosition
+import com.metrolist.shared.ui.components.isLikedAsState
 import com.metrolist.shared.ui.components.sliders.rememberWavePhase
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.LocalContentObscured
+import com.metrolist.shared.ui.navigation.LocalNavigator
 import com.metrolist.shared.ui.navigation.LocalRootContentActive
+import com.metrolist.shared.ui.navigation.Screen
 import com.metrolist.shared.ui.theme.ComponentShapes
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import kotlinx.coroutines.Dispatchers
@@ -222,6 +232,12 @@ fun RecognitionScreen(
             context.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)
         }
     val status by MusicRecognitionService.status.collectAsState()
+    val isInternalAudio by MusicRecognitionService.isInternalAudio.collectAsState()
+    val pendingLaunchStart by MusicRecognitionService.pendingLaunchStart.collectAsState()
+    val internalAudioEligible by
+        remember(context) {
+            MusicRecognitionService.observeInternalAudioEligibility(context)
+        }.collectAsState(initial = MusicRecognitionService.shouldUseInternalAudio(context))
     var hasPermission by remember { mutableStateOf(MusicRecognitionService.hasRecordPermission(context)) }
     var showPermissionDialog by rememberSaveable { mutableStateOf(false) }
     val activity = LocalActivity.current
@@ -240,13 +256,48 @@ fun RecognitionScreen(
             showPermissionDialog = !granted
             if (granted) recognitionRequested = true
         }
+    val mediaProjectionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+                RecognitionWidgetService.start(
+                    context,
+                    projectionResultCode = result.resultCode,
+                    projectionData = result.data,
+                )
+            } else if (hasMicrophone) {
+                RecognitionWidgetService.start(context)
+            }
+        }
+
+    val navigator = LocalNavigator.current
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (navigator.state.currentRoute != Screen.Recognition || activity?.isChangingConfigurations != true) {
+                RecognitionWidgetService.stopIfActive(context)
+            }
+        }
+    }
 
     LaunchedEffect(recognitionRequested, lifecycle) {
         if (recognitionRequested) {
             lifecycle.withResumed {
                 recognitionRequested = false
                 if (MusicRecognitionService.hasRecordPermission(context)) {
-                    RecognitionWidgetService.start(context)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && MusicRecognitionService.shouldUseInternalAudio(context)) {
+                        val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+                        if (manager != null) {
+                            val _ =
+                                runCatching { mediaProjectionLauncher.launch(manager.createScreenCaptureIntent()) }
+                                    .onFailure {
+                                        if (hasMicrophone) RecognitionWidgetService.start(context)
+                                    }
+                        } else if (hasMicrophone) {
+                            RecognitionWidgetService.start(context)
+                        }
+                    } else {
+                        RecognitionWidgetService.start(context)
+                    }
                 } else {
                     permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
@@ -254,8 +305,19 @@ fun RecognitionScreen(
         }
     }
 
+    val canCapture = hasMicrophone || internalAudioEligible
+
     fun startRecognition() {
-        if (hasMicrophone) recognitionRequested = true
+        if (canCapture) recognitionRequested = true
+    }
+
+    LaunchedEffect(pendingLaunchStart, canCapture, status) {
+        if (pendingLaunchStart && !isTv && canCapture) {
+            MusicRecognitionService.consumeLaunchStart()
+            if (status !is RecognitionStatus.Listening && status !is RecognitionStatus.Processing) {
+                startRecognition()
+            }
+        }
     }
 
     if (showPermissionDialog) {
@@ -271,7 +333,7 @@ fun RecognitionScreen(
                     if (canRequestAgain) {
                         permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     } else {
-                        context.startActivity(
+                        context.startActivitySafely(
                             Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()),
                         )
                     }
@@ -288,7 +350,7 @@ fun RecognitionScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (!isTv && hasMicrophone && status is RecognitionStatus.Ready) startRecognition()
+        if (!isTv && canCapture && status is RecognitionStatus.Ready) startRecognition()
     }
 
     BackHandler(enabled = status !is RecognitionStatus.Ready) {
@@ -331,7 +393,7 @@ fun RecognitionScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             RecognitionHero(
-                kind = status.heroKind(hasMicrophone),
+                kind = status.heroKind(canCapture || status is RecognitionStatus.Listening),
                 isListening = status is RecognitionStatus.Listening,
                 onCapture = {
                     if (status is RecognitionStatus.Listening) RecognitionWidgetService.stop(context) else startRecognition()
@@ -362,9 +424,10 @@ fun RecognitionScreen(
             ) { current ->
                 when (current) {
                     RecognitionStatus.Ready, RecognitionStatus.Listening -> {
-                        if (hasMicrophone) {
+                        if (canCapture || current is RecognitionStatus.Listening) {
                             RecognitionCaptureFooter(
                                 isListening = current is RecognitionStatus.Listening,
+                                isInternalAudio = isInternalAudio,
                                 onCancel = { RecognitionWidgetService.stop(context) },
                             )
                         } else {
@@ -395,7 +458,7 @@ fun RecognitionScreen(
                     is RecognitionStatus.Success -> {
                         val effectiveResult = current.result
                         val song = effectiveResult.toSongItem()
-                        val isLiked = song != null && SongLikeState.isLiked(song.id)
+                        val isLiked = song != null && SongLikeState.isLikedAsState(song.id)
                         RecognitionSuccessState(
                             result = effectiveResult,
                             historySaved = current.historySaved,
@@ -883,6 +946,7 @@ private fun RecognitionHero(
 @Composable
 private fun RecognitionCaptureFooter(
     isListening: Boolean,
+    isInternalAudio: Boolean,
     onCancel: () -> Unit,
 ) {
     val audioLevel by MusicRecognitionService.audioLevel.collectAsState()
@@ -932,7 +996,14 @@ private fun RecognitionCaptureFooter(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = stringResource(Res.string.recognition_listening_hint),
+                    text =
+                        stringResource(
+                            if (isInternalAudio) {
+                                Res.string.recognition_listening_internal_hint
+                            } else {
+                                Res.string.recognition_listening_hint
+                            },
+                        ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

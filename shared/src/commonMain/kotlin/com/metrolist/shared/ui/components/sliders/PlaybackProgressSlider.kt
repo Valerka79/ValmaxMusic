@@ -25,6 +25,7 @@ import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
@@ -34,13 +35,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.LayoutDirection
@@ -63,33 +70,69 @@ fun PlaybackProgressSlider(
     style: SliderStyle = Settings.shared.sliderStyle,
     colors: SliderColors = SliderDefaults.colors(),
     bufferedFraction: Float = 0f,
+    bufferedFractionProvider: () -> Float = { bufferedFraction },
     animate: Boolean = true,
     trackThicknessDp: Float = Settings.shared.sliderTrackThicknessDp,
-    valueProvider: () -> Float = { value },
+    valueProvider: (() -> Float)? = null,
+    songId: String? = null,
+    metroTransitionState: MetroProgressTransitionState = remember { MetroProgressTransitionState() },
 ) {
     val interactionSource = remember { MutableInteractionSource() }
 
+    val latestValue by rememberUpdatedState(value)
     val latestValueProvider by rememberUpdatedState(valueProvider)
-    val sliderState =
-        rememberSliderState(
-            value =
-                value
-                    .takeIf {
-                        it.isFinite()
-                    }?.coerceIn(0f, 1f) ?: 0f,
-        )
+    val initialValue =
+        remember {
+            Snapshot.withoutReadObservation {
+                (valueProvider?.invoke() ?: value)
+                    .takeIf { it.isFinite() }
+                    ?.coerceIn(0f, 1f) ?: 0f
+            }
+        }
+    val sliderState = rememberSliderState(value = initialValue)
     LaunchedEffect(sliderState) {
-        snapshotFlow { latestValueProvider() }.collect { position ->
+        snapshotFlow { latestValueProvider?.invoke() ?: latestValue }.collect { position ->
             sliderState.value = position.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
         }
-    }
-    LaunchedEffect(value) {
-        sliderState.value = value.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     }
 
     val focused by interactionSource.collectIsFocusedAsState()
     val isTv = LocalIsTv.current
     val focusColor = MaterialTheme.colorScheme.primary
+    if (style == SliderStyle.DEFAULT_BUFFERED) {
+        // The Default slider stays stock, so the buffered part only shows on this separate style.
+        val bufferedTrack: @Composable (SliderState) -> Unit = { BufferedStockTrack(it, bufferedFractionProvider, colors, enabled) }
+        val stockModifier =
+            modifier
+                .retainPlaybackKeyFocus()
+                .fillMaxWidth()
+                .then(if (isTv && focused) Modifier.border(3.dp, focusColor, RoundedCornerShape(8.dp)) else Modifier)
+        if (!showThumb) {
+            Slider(
+                state = sliderState,
+                modifier = stockModifier,
+                enabled = enabled,
+                onValueChange = onValueChange,
+                onValueChangeFinished = onValueChangeFinished,
+                colors = colors,
+                interactionSource = interactionSource,
+                thumb = { Spacer(Modifier.size(0.dp)) },
+                track = bufferedTrack,
+            )
+        } else {
+            Slider(
+                state = sliderState,
+                modifier = stockModifier,
+                enabled = enabled,
+                onValueChange = onValueChange,
+                onValueChangeFinished = onValueChangeFinished,
+                colors = colors,
+                interactionSource = interactionSource,
+                track = bufferedTrack,
+            )
+        }
+        return
+    }
     if (style == SliderStyle.DEFAULT) {
         if (!showThumb) {
             Slider(
@@ -159,10 +202,22 @@ fun PlaybackProgressSlider(
         thumb = { Spacer(Modifier.size(0.dp)) },
         track = { state ->
             when (style) {
+                SliderStyle.METRO -> {
+                    MetroProgress(
+                        progress = { state.value },
+                        bufferedFraction = bufferedFractionProvider,
+                        color = activeColor,
+                        isDragging = dragging,
+                        animate = motionEnabled,
+                        songId = songId,
+                        transitionState = metroTransitionState,
+                    )
+                }
+
                 SliderStyle.SQUIGGLY -> {
                     SquigglyProgress(
                         progress = { state.value },
-                        bufferedFraction = bufferedFraction,
+                        bufferedFraction = bufferedFractionProvider,
                         color = activeColor,
                         isPlaying = isPlaying,
                         isDragging = dragging,
@@ -190,7 +245,7 @@ fun PlaybackProgressSlider(
                     ) {
                         WavyProgress(
                             progress = { state.value },
-                            bufferedFraction = bufferedFraction,
+                            bufferedFraction = bufferedFractionProvider,
                             amplitude = amplitude,
                             color = activeColor,
                             trackColor = inactiveColor,
@@ -216,7 +271,8 @@ fun PlaybackProgressSlider(
                 else -> {
                     Canvas(Modifier.fillMaxWidth().height(trackThickness)) {
                         val playedX = size.width * state.value
-                        val bufferedX = size.width * (bufferedFraction.takeIf { it.isFinite() } ?: state.value).coerceIn(state.value, 1f)
+                        val rawBuffered = bufferedFractionProvider().takeIf { it.isFinite() } ?: state.value
+                        val bufferedX = size.width * rawBuffered.coerceIn(state.value, 1f)
                         val strokeWidth = trackThickness.toPx()
                         scale(scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, scaleY = 1f) {
                             drawLine(inactiveColor, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth, StrokeCap.Round)
@@ -237,3 +293,44 @@ fun PlaybackProgressSlider(
         },
     )
 }
+
+// Shades the buffered part of the stock track's inactive segment and leaves the rest of the stock slider unchanged.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BufferedStockTrack(
+    state: SliderState,
+    bufferedFraction: () -> Float,
+    colors: SliderColors,
+    enabled: Boolean,
+) {
+    val activeColor = if (enabled) colors.activeTrackColor else colors.disabledActiveTrackColor
+    SliderDefaults.Track(
+        sliderState = state,
+        modifier =
+            Modifier.drawWithContent {
+                drawContent()
+                val played = state.value.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+                val buffered = bufferedFraction().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+                val start = size.width * played + StockThumbClearance.toPx()
+                val end = size.width * buffered
+                if (end <= start) return@drawWithContent
+                val outline = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.height / 2f))) }
+                scale(scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, scaleY = 1f) {
+                    clipPath(outline) {
+                        drawRoundRect(
+                            color = activeColor.copy(alpha = activeColor.alpha * 0.38f),
+                            topLeft = Offset(start, 0f),
+                            size = Size(end - start, size.height),
+                            cornerRadius = CornerRadius(StockTrackInsideCorner.toPx()),
+                        )
+                    }
+                }
+            },
+        enabled = enabled,
+        colors = colors,
+    )
+}
+
+// The stock track keeps half of its 4 dp thumb plus a 6 dp gap clear on each side of the thumb.
+private val StockThumbClearance = 8.dp
+private val StockTrackInsideCorner = 2.dp

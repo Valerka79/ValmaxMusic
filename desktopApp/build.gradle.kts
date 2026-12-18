@@ -24,12 +24,32 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
+// Compose resolves its packaging JDK before Gradle expands task selectors. Recognize
+// Android aggregates and camel-case abbreviations such as assembleRelease and aFR.
+fun isAndroidRequest(path: String): Boolean {
+    val task = path.removePrefix(":")
+    if (task.startsWith("androidApp:") || task == "shared:testAndroidHostTest") return true
+    if (':' in task) return false
+    if (task == "testAndroidHostTest" || task.contains("Foss") || task.contains("Standard")) return true
+
+    val words = task.split(Regex("(?=[A-Z])"))
+    if (words.size !in 2..3 || words.first().isEmpty()) return false
+    if (!"assemble".startsWith(words.first()) && !"bundle".startsWith(words.first())) return false
+    if (words.size == 3 && !"Foss".startsWith(words[1]) && !"Standard".startsWith(words[1])) return false
+    return listOf("Release", "Debug", "Benchmark").any { it.startsWith(words.last()) }
+}
+
+val isAndroidOnlyBuild =
+    gradle.startParameter.taskNames.filterNot { it.substringAfterLast(':') == "clean" }.let { names ->
+        names.isNotEmpty() && names.all(::isAndroidRequest)
+    }
+
 // Adoptium publishes no Windows ARM64 JDK 25; Microsoft's OpenJDK build is the one available there.
 val jdkVendor =
-    if (System.getProperty("os.name").startsWith("Windows") && System.getProperty("os.arch") == "aarch64") {
-        JvmVendorSpec.MICROSOFT
-    } else {
-        JvmVendorSpec.ADOPTIUM
+    when {
+        isAndroidOnlyBuild -> null
+        System.getProperty("os.name").startsWith("Windows") && System.getProperty("os.arch") == "aarch64" -> JvmVendorSpec.MICROSOFT
+        else -> JvmVendorSpec.ADOPTIUM
     }
 
 val currentOperatingSystem =
@@ -86,9 +106,6 @@ compose {
 
 configurations.matching { it.name.startsWith("jvm") }.configureEach {
     exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect")
-    // Ktor's JSON converter links its OpenAPI schema model, whose YAML adapter is never used here.
-    exclude(group = "com.charleskorn.kaml")
-    exclude(group = "it.krzeminski")
 }
 
 group = "com.metrolist"
@@ -155,7 +172,6 @@ tasks.matching { it.name == "proguardReleaseJars" }.configureEach {
             "wrywebview-" to "$jnaPlatform/",
             "nucleus." to "nucleus/native/${jnaPlatform.replace("x86-64", "x64")}/",
             "share-jvm" to "nucleus/native/${jnaPlatform.replace("x86-64", "x64")}/",
-            "ComposeNativeTray-jvm" to "composetray/native/${jnaPlatform.replace("x86-64", "x64")}/",
         )
     val outputFiles = outputs.files
     // doLast must not read script-level values; the configuration cache cannot store the script object.
@@ -258,7 +274,7 @@ val arm64WebViewJar =
 kotlin {
     jvmToolchain {
         languageVersion.set(JavaLanguageVersion.of(25))
-        vendor.set(jdkVendor)
+        jdkVendor?.let(vendor::set)
     }
     jvm {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_21)
@@ -325,10 +341,20 @@ kotlin {
 
                 implementation(libs.darkmodedetector)
 
-                implementation(libs.composenativetray)
+                implementation(libs.nucleus.tray)
                 implementation(libs.sharesheet)
                 implementation(libs.windowstaskbar)
+                implementation(libs.taskbarprogress)
                 implementation(libs.mediacontrols)
+                // Kotlin Multiplatform's dependency handler takes exclusions only with string notation.
+                implementation(
+                    libs.nucleus.window.runtime
+                        .get()
+                        .toString(),
+                ) {
+                    exclude(group = "dev.nucleusframework", module = "nucleus.angle-natives")
+                    exclude(group = "org.jetbrains.compose.desktop")
+                }
             }
         }
 
@@ -418,7 +444,7 @@ val syncExternalResources =
 val desktopJavaLauncher =
     extensions.getByType<JavaToolchainService>().launcherFor {
         languageVersion.set(JavaLanguageVersion.of(25))
-        vendor.set(jdkVendor)
+        jdkVendor?.let(vendor::set)
     }
 
 tasks.withType<JavaExec>().configureEach {
@@ -464,10 +490,23 @@ tasks.withType<JavaExec>().configureEach {
         }
 
         environment("LC_NUMERIC", "C")
-        environment(
-            "GDK_BACKEND",
-            providers.environmentVariable("GDK_BACKEND").orNull ?: "x11",
-        )
+        val hasDisplay = !providers.environmentVariable("DISPLAY").orNull.isNullOrBlank()
+        val runtimeDir = providers.environmentVariable("XDG_RUNTIME_DIR").orNull
+        val hasWaylandDisplay =
+            !providers.environmentVariable("WAYLAND_DISPLAY").orNull.isNullOrBlank() ||
+                (!runtimeDir.isNullOrBlank() && File(runtimeDir, "wayland-0").exists())
+        val wantsWayland =
+            providers.environmentVariable("METROLIST_USE_WAYLAND").orNull == "1" ||
+                providers.environmentVariable("METROLIST_USE_WAKEFIELD").orNull == "1"
+        val gdkBackend =
+            providers.environmentVariable("GDK_BACKEND").orNull
+                ?: when {
+                    wantsWayland && hasWaylandDisplay -> "wayland"
+                    hasDisplay -> "x11"
+                    hasWaylandDisplay -> "wayland"
+                    else -> "x11"
+                }
+        environment("GDK_BACKEND", gdkBackend)
         environment("_JAVA_AWT_WM_NONREPARENTING", "1")
         environment(
             "SKIKO_WAYLAND",
@@ -486,7 +525,10 @@ tasks.withType<JavaExec>().configureEach {
         }
 
         // Skiko caches cursor settings during JNI_OnLoad, before Kotlin can set them.
-        fun probeCursor(vararg command: String): String? {
+        fun probeCursor(
+            vararg command: String,
+            maxChars: Int = 4_096,
+        ): String? {
             val process = runCatching { ProcessBuilder(*command).redirectErrorStream(true).start() }.getOrNull() ?: return null
             val output = StringBuilder()
             val reader =
@@ -497,7 +539,7 @@ tasks.withType<JavaExec>().configureEach {
                             while (true) {
                                 val count = stream.read(buffer)
                                 if (count < 0) break
-                                val remaining = 4_096 - output.length
+                                val remaining = maxChars - output.length
                                 if (remaining > 0) output.appendRange(buffer, 0, minOf(count, remaining))
                             }
                         }
@@ -529,21 +571,36 @@ tasks.withType<JavaExec>().configureEach {
                         ?.takeIf(String::isNotBlank)
                 }
 
-        fun detectCursorSize(): String? =
-            System.getenv("XCURSOR_SIZE")?.takeIf(String::isNotBlank)
-                ?: probeCursor("gsettings", "get", "org.gnome.desktop.interface", "cursor-size")
+        fun detectCursorSize(): String? {
+            System.getenv("XCURSOR_SIZE")?.takeIf(String::isNotBlank)?.let { return it }
+            probeCursor("xrdb", "-query", maxChars = 65_536)?.let { text ->
+                Regex("""(?m)^Xcursor\.size:\s*(\d+)\s*$""")
+                    .find(text)
+                    ?.groupValues
+                    ?.get(1)
                     ?.toIntOrNull()
                     ?.takeIf { it > 0 }
                     ?.toString()
-                ?: probeCursor("hyprctl", "getoption", "cursor:size")?.let { text ->
-                    Regex("""int:\s*(\d+)""")
-                        .find(text)
-                        ?.groupValues
-                        ?.get(1)
-                        ?.toIntOrNull()
-                        ?.takeIf { it > 0 }
-                        ?.toString()
-                }
+                    ?.let { return it }
+            }
+            val isWayland = System.getenv("XDG_SESSION_TYPE") == "wayland" || !System.getenv("WAYLAND_DISPLAY").isNullOrBlank()
+            if (!isWayland) {
+                probeCursor("gsettings", "get", "org.gnome.desktop.interface", "cursor-size")
+                    ?.toIntOrNull()
+                    ?.takeIf { it > 0 }
+                    ?.toString()
+                    ?.let { return it }
+            }
+            return probeCursor("hyprctl", "getoption", "cursor:size")?.let { text ->
+                Regex("""int:\s*(\d+)""")
+                    .find(text)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.toIntOrNull()
+                    ?.takeIf { it > 0 }
+                    ?.toString()
+            }
+        }
 
         doFirst {
             systemProperty("java.awt.headless", "false")
@@ -562,8 +619,8 @@ tasks.withType<JavaExec>().configureEach {
             }
             detectCursorSize()?.let { size ->
                 environment("XCURSOR_SIZE", size)
+                environment("METROLIST_CURSOR_CONFIGURED", "1")
             }
-            environment("METROLIST_CURSOR_CONFIGURED", "1")
         }
     }
 
@@ -611,7 +668,19 @@ tasks.named<ProcessResources>("jvmProcessResources") {
     dependsOn(generateSentryDebugMetaProperties)
     from(sentryDebugMetaProperties)
     from(layout.projectDirectory.dir("src/desktopMain/resources")) {
-        include("logo.svg", "logo.png", "logo_dark.png", "logo.icns", "nucleus/nucleus-app.properties")
+        include(
+            buildList {
+                add("logo.svg")
+                add("logo.png")
+                add("logo_dark.png")
+                add("nucleus/nucleus-app.properties")
+                if (platform == "mac") add("logo.icns")
+                if (platform == "win") add("logo.ico")
+            },
+        )
+    }
+    if (platform != "win") {
+        exclude("next.ico", "pause.ico", "play.ico", "previous.ico")
     }
 }
 
@@ -619,9 +688,31 @@ compose.resources {
     packageOfResClass = "com.metrolist.desktop.generated.resources"
 }
 
+val desktopModuleJvmArgs =
+    buildList {
+        add("--enable-native-access=ALL-UNNAMED")
+        add("--sun-misc-unsafe-memory-access=allow")
+        add("--add-opens=java.base/java.lang=ALL-UNNAMED")
+        add("--add-opens=java.desktop/sun.awt=ALL-UNNAMED")
+        add("--add-opens=java.desktop/java.awt=ALL-UNNAMED")
+        add("--add-opens=java.desktop/sun.swing=ALL-UNNAMED")
+        when (platform) {
+            "linux" -> {
+                add("--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED")
+                add("--add-opens=jdk.security.auth/com.sun.security.auth.module=ALL-UNNAMED")
+            }
+
+            "mac" -> {
+                add("--add-opens=java.desktop/sun.lwawt=ALL-UNNAMED")
+                add("--add-opens=java.desktop/sun.lwawt.macosx=ALL-UNNAMED")
+            }
+        }
+    }
+
 // Compose strips command-line tools from its runtime; temporarily restore java to generate the base CDS archive.
 tasks.withType<AbstractJLinkTask>().configureEach {
-    val cdsOptions = desktopMemoryJvmArgs.toList()
+    // Match the packaged launcher's module options so HotSpot keeps optimized module handling when mapping base CDS.
+    val cdsOptions = desktopModuleJvmArgs + desktopMemoryJvmArgs
     val runtimeDirectory = destinationDir
     val toolchainHome = javaHome
     val javaName = if (platform == "win") "java.exe" else "java"
@@ -658,7 +749,7 @@ compose.desktop {
             optimize.set(false)
             configurationFiles.from(project.file("proguard-rules.pro"))
 
-            // Temurin can link from lib/modules; Compose 1.11 only discovers JMOD libraries.
+            // Temurin can link from lib/modules; the Compose packaging plugin only discovers JMOD libraries.
             val jdkHome =
                 desktopJavaLauncher
                     .get()
@@ -704,21 +795,28 @@ compose.desktop {
 
         mainClass = "com.metrolist.desktop.MainKt"
         javaHome =
-            providers.gradleProperty("metrolist.desktop.javaHome").orNull?.let { home ->
+            (
+                providers.gradleProperty("metrolist.desktop.javaHome").orNull?.let { home ->
+                    val release = Properties().apply { file("$home/release").inputStream().use(::load) }
+                    val architecture = release.getProperty("OS_ARCH").trim('"')
+                    val expectedArchitectures = if (isArm64) setOf("aarch64", "arm64") else setOf("x86_64", "amd64")
+                    require(architecture in expectedArchitectures) {
+                        "Packaging JDK architecture $architecture does not match $targetArchitecture"
+                    }
+                    home
+                } ?: desktopJavaLauncher
+                    .get()
+                    .metadata.installationPath.asFile.absolutePath
+            ).also { home ->
+                if (isAndroidOnlyBuild) return@also
                 val release = Properties().apply { file("$home/release").inputStream().use(::load) }
-                val architecture = release.getProperty("OS_ARCH").trim('"')
-                val expectedArchitectures = if (isArm64) setOf("aarch64", "arm64") else setOf("x86_64", "amd64")
-                require(architecture in expectedArchitectures) {
-                    "Packaging JDK architecture $architecture does not match $targetArchitecture"
+                val javaVersion = Runtime.Version.parse(release.getProperty("JAVA_VERSION").trim('"'))
+                require(javaVersion.feature() == 25 && javaVersion >= Runtime.Version.parse("25.0.5.1")) {
+                    "Packaging requires Java 25.0.5.1 or a newer Java 25 update to fix CVE-2026-114938; found $javaVersion."
                 }
-                home
-            } ?: desktopJavaLauncher
-                .get()
-                .metadata.installationPath.asFile.absolutePath
+            }
         jvmArgs +=
             listOf(
-                "--enable-native-access=ALL-UNNAMED",
-                "--sun-misc-unsafe-memory-access=allow",
                 "-Dorg.slf4j.simpleLogger.log.org.freedesktop.dbus=warn",
                 "-XX:ErrorFile=${
                     when (platform) {
@@ -727,7 +825,7 @@ compose.desktop {
                         else -> "\$HOME/.local/state/metrolist/logs/hs_err_pid%p.log"
                     }
                 }",
-            ) + desktopMemoryJvmArgs
+            ) + desktopModuleJvmArgs + desktopMemoryJvmArgs
 
         nativeDistributions {
             when (platform) {
@@ -766,40 +864,19 @@ compose.desktop {
 
             appResourcesRootDir.set(nativeResourcesDir)
 
-            modules(
-                "java.instrument",
-                "java.management",
-                "java.naming",
-                "java.prefs",
-                "java.sql",
-                "java.xml",
-                "jdk.accessibility",
-                "jdk.unsupported",
-                "jdk.security.auth",
-                "jdk.localedata",
-            )
-
-            jvmArgs +=
-                listOf(
-                    "--add-opens=java.base/java.lang=ALL-UNNAMED",
-                    "--add-opens=java.desktop/sun.awt=ALL-UNNAMED",
-                    "--add-opens=java.desktop/java.awt=ALL-UNNAMED",
-                    "--add-opens=java.desktop/sun.swing=ALL-UNNAMED",
-                    "--add-opens=jdk.security.auth/com.sun.security.auth.module=ALL-UNNAMED",
-                ) + desktopMemoryJvmArgs
-            when (platform) {
-                "linux" -> {
-                    jvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
+            val runtimeModules =
+                buildList {
+                    add("java.management")
+                    add("java.prefs")
+                    add("java.sql")
+                    add("java.xml")
+                    add("jdk.unsupported")
+                    add("jdk.localedata")
+                    if (platform == "win") add("jdk.accessibility")
+                    if (platform == "win") add("jdk.crypto.mscapi")
+                    if (platform == "linux") add("jdk.security.auth")
                 }
-
-                "mac" -> {
-                    jvmArgs +=
-                        listOf(
-                            "--add-opens=java.desktop/sun.lwawt=ALL-UNNAMED",
-                            "--add-opens=java.desktop/sun.lwawt.macosx=ALL-UNNAMED",
-                        )
-                }
-            }
+            modules(*runtimeModules.toTypedArray())
 
             windows {
                 iconFile.set(project.file("src/desktopMain/resources/logo.ico"))

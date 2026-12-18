@@ -40,6 +40,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -72,6 +73,7 @@ object ArtistState {
     private var artistArtworkLoadJob: Job? = null
     private var artistArtworkRequestKey: String? = null
     private var artistSubscriptionJob: Job? = null
+    private var artistSongsPlaybackJob: Job? = null
 
     private val customBanners: MutableMap<String, String> =
         run {
@@ -104,6 +106,7 @@ object ArtistState {
     var artistLastFmListeners by mutableStateOf<String?>(null)
     var appleMusicArtworkUrl by mutableStateOf<String?>(null)
     var appleMusicVideoUrl by mutableStateOf<String?>(null)
+    var appleMusicLogoUrl by mutableStateOf<String?>(null)
     var isAppleMusicImageLookupComplete by mutableStateOf(false)
     var lastFmImageUrl by mutableStateOf<String?>(null)
 
@@ -174,6 +177,7 @@ object ArtistState {
             artistSectionBrowseIds = emptyMap()
             appleMusicArtworkUrl = null
             appleMusicVideoUrl = null
+            appleMusicLogoUrl = null
             isAppleMusicImageLookupComplete = false
         }
         if (artistChanged) artistSubscription = ArtistSubscriptionState()
@@ -195,11 +199,17 @@ object ArtistState {
             AppState.scope.launch {
                 try {
                     val result = withContext(Dispatchers.IO) { GlobalYouTubeRepository.instance.getArtist(id) }
+                    if (retainedArtistId != id) return@launch
+                    val headerItem = (result.sections["header"]?.firstOrNull() as? ArtistItem)
+                    headerItem?.title?.let { name ->
+                        loadArtistLastFmMetadata(name, headerItem.id)
+                        loadAppleMusicArtwork(id, name)
+                    }
                     val subscribed =
                         database.resolveArtistSubscribed(
                             GlobalYouTubeRepository.instance,
                             id,
-                            (result.sections["header"]?.firstOrNull() as? ArtistItem)?.isSubscribed == true,
+                            headerItem?.isSubscribed == true,
                         )
                     if (retainedArtistId != id) return@launch
                     unfilteredArtistData = result.sections
@@ -232,13 +242,7 @@ object ArtistState {
                             }
                         }
                     }
-                    val header = (artistData["header"]?.firstOrNull() as? ArtistItem)
                     subscription.applyBrowse(subscribed, subscriptionRevision)
-
-                    header?.title?.let { name ->
-                        loadArtistLastFmMetadata(name, header.id)
-                        loadAppleMusicArtwork(id, name)
-                    }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -274,8 +278,10 @@ object ArtistState {
         artistArtworkRequestKey = requestKey
         artistArtworkLoadJob?.cancel()
         val includeImage = Settings.shared.enableAppleMusicArtistImages
+        val includeLogo = includeImage || Settings.shared.enableAppleMusicArtistVideos
         appleMusicArtworkUrl = appleMusicArtworkUrl.takeIf { includeImage }
         appleMusicVideoUrl = null
+        appleMusicLogoUrl = appleMusicLogoUrl.takeIf { includeLogo }
         isAppleMusicImageLookupComplete = !includeImage || appleMusicArtworkUrl != null
         updateAppleMusicBannerCache(artistId)
         artistArtworkLoadJob =
@@ -283,8 +289,10 @@ object ArtistState {
                 when (val result = AppState.animatedArtworkService.fetchArtistArtwork(artistName)) {
                     is ArtistArtworkFetchResult.Found -> {
                         if (retainedArtistId != artistId || artistArtworkRequestKey != requestKey) return@launch
+                        if (result.videoFailed) artistArtworkRequestKey = null
                         appleMusicArtworkUrl = result.artwork.imageUrl
                         appleMusicVideoUrl = result.artwork.videoUrl
+                        appleMusicLogoUrl = result.artwork.logoUrl
                         isAppleMusicImageLookupComplete = true
                         updateAppleMusicBannerCache(artistId)
                     }
@@ -293,6 +301,7 @@ object ArtistState {
                         if (retainedArtistId != artistId || artistArtworkRequestKey != requestKey) return@launch
                         appleMusicArtworkUrl = null
                         appleMusicVideoUrl = null
+                        appleMusicLogoUrl = null
                         isAppleMusicImageLookupComplete = true
                         updateAppleMusicBannerCache(artistId)
                     }
@@ -421,20 +430,24 @@ object ArtistState {
         if (PlayerState.isListenTogetherGuest()) return
         val artist = artistData["header"]?.firstOrNull() as? ArtistItem ?: return
         val page = ArtistPageResult(artistData.toMap(), artistSectionBrowseIds.toMap())
-        AppState.scope.launch {
-            val songs =
-                GlobalYouTubeRepository.instance.getArtistSongs(artist.id, page) {
-                    AppState.snackbarHostState.showSnackbar(getString(Res.string.error_occurred))
-                }
-            if (shuffle) {
-                PlayerState.shuffleQueue(songs, songsOnly = true)
-            } else {
-                songs.firstOrNull()?.let {
-                    if (PlayerState.shuffleEnabled) PlayerState.toggleShuffle()
-                    PlayerState.playTrack(it, songs, songsOnly = true)
+        artistSongsPlaybackJob?.cancel()
+        artistSongsPlaybackJob =
+            AppState.scope.launch {
+                val songs =
+                    GlobalYouTubeRepository.instance.getArtistSongs(artist.id, page) {
+                        ensureActive()
+                        AppState.snackbarHostState.showSnackbar(getString(Res.string.error_occurred))
+                    }
+                ensureActive()
+                if (shuffle) {
+                    PlayerState.shuffleQueue(songs, songsOnly = true)
+                } else {
+                    songs.firstOrNull()?.let {
+                        if (PlayerState.shuffleEnabled) PlayerState.toggleShuffle()
+                        PlayerState.playTrack(it, songs, songsOnly = true)
+                    }
                 }
             }
-        }
     }
 
     fun fetchArtistIconOnDemand(

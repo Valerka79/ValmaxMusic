@@ -9,7 +9,11 @@ import com.metrolist.shared.api.YouTubeResponseParser.parseItem
 import com.metrolist.shared.api.YouTubeResponseParser.runText
 import com.metrolist.shared.api.YouTubeSearchParser.parseCardShelfItem
 import com.metrolist.shared.api.YouTubeSearchParser.parseSearchResponse
+import com.metrolist.shared.auth.isDelegationInstallationOf
+import com.metrolist.shared.auth.isVisitorPublicationOf
+import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.model.AlbumItem
+import com.metrolist.shared.model.AlbumTiny
 import com.metrolist.shared.model.ArtistItem
 import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.BrowseItem
@@ -26,13 +30,18 @@ import com.metrolist.shared.model.YTItem
 import com.metrolist.shared.model.filterEpisodeSearchResults
 import com.metrolist.shared.model.isVideoSong
 import com.metrolist.shared.settings.BlockedContent
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.SongBlockSnapshot
+import com.metrolist.shared.ui.toYouTubeRequestError
 import com.metrolist.shared.utils.Logger
 import io.ktor.client.request.get
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -44,10 +53,12 @@ import kotlin.time.Duration.Companion.milliseconds
 
 internal class YouTubeSearchOperations(
     private val innerTube: InnerTube,
+    private val resolveSongAlbum: (suspend (SongItem) -> AlbumTiny?)? = null,
 ) {
     private companion object {
         const val MAX_SEARCH_HISTORY_CLEAR_PAGES = 100
         const val MAX_STALE_SEARCH_HISTORY_READS = 5
+        const val TOP_RESULT_ALBUM_TIMEOUT_MS = 3_000L
     }
 
     suspend fun search(
@@ -56,12 +67,13 @@ internal class YouTubeSearchOperations(
     ): List<YTItem>? =
         withContext(responseDecodeDispatcher) {
             try {
+                ensureVisitorForAuthenticatedSearch(recordSearchHistory)
                 val response =
                     innerTube
                         .search(YouTubeClient.WEB_REMIX, query = query, setLogin = recordSearchHistory)
                         .also { check(it.status.isSuccess()) { "Search failed with HTTP ${it.status.value}" } }
                         .bodyLimited<JsonObject>(FEED_RESPONSE_LIMIT)
-                BlockedContent.filterItems(parseSearchResponse(response))
+                BlockedContent.filterItems(parseSearchResponse(response, ::withTopResultAlbum))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -69,12 +81,48 @@ internal class YouTubeSearchOperations(
             }
         }
 
+    // Authenticated search without a visitor ranks poorly against catalog originals. After a content
+    // country change the previous visitor is cleared; fetch a replacement before the first signed-in query.
+    private suspend fun ensureVisitorForAuthenticatedSearch(recordSearchHistory: Boolean) {
+        if (!recordSearchHistory) return
+        val session = innerTube.sessionSnapshot()
+        if (!session.visitorData.isNullOrBlank() || session.cookie.isNullOrBlank()) return
+        try {
+            val visitor = innerTube.fetchFreshVisitorData(session)?.takeIf { it.isNotBlank() } ?: return
+            if (Settings.shared.visitorData.isBlank()) {
+                Settings.shared.visitorData = visitor
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w("YouTubeSearch", "Visitor bootstrap before search failed type=${e::class.simpleName}")
+        }
+    }
+
+    // Top result song cards carry only the song type, artist and duration, so fetch the album a Songs row would show.
+    // The album is optional, so a slow lookup must not hold back the search results.
+    private suspend fun withTopResultAlbum(item: YTItem): YTItem {
+        val resolve = resolveSongAlbum ?: return item
+        if (item !is SongItem || item.album != null || item.isVideoSong) return item
+        val album =
+            try {
+                withTimeoutOrNull(TOP_RESULT_ALBUM_TIMEOUT_MS) { resolve(item) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.w("YouTubeSearch", "Top result album lookup failed type=${e::class.simpleName}")
+                null
+            }
+        return album?.let { item.copy(album = it) } ?: item
+    }
+
     suspend fun getSearchSummary(
         query: String,
         recordSearchHistory: Boolean,
     ): SearchSummaryPage? =
         withContext(responseDecodeDispatcher) {
             try {
+                ensureVisitorForAuthenticatedSearch(recordSearchHistory)
                 val response =
                     innerTube
                         .search(YouTubeClient.WEB_REMIX, query = query, setLogin = recordSearchHistory)
@@ -116,7 +164,7 @@ internal class YouTubeSearchOperations(
 
                     val cardShelf = sectionObj["musicCardShelfRenderer"]?.jsonObject
                     if (cardShelf != null) {
-                        val cardItem = parseCardShelfItem(cardShelf)
+                        val cardItem = parseCardShelfItem(cardShelf)?.let { withTopResultAlbum(it) }
                         if (cardItem != null) {
                             allItems.add(cardItem to "Top result")
                         }
@@ -270,7 +318,11 @@ internal class YouTubeSearchOperations(
                 throw e
             } catch (e: Exception) {
                 Logger.e("YouTubeSearch", "Search summary failed", e)
-                null
+                SearchSummaryPage(
+                    emptyList(),
+                    onlineSearchFailed = true,
+                    onlineSearchError = e.toYouTubeRequestError(),
+                )
             }
         }
 
@@ -448,14 +500,28 @@ internal class YouTubeSearchOperations(
         check(response.status.isSuccess()) { "Search history removal failed with HTTP ${response.status.value}" }
     }
 
-    suspend fun clearSearchHistory(initialFeedbackTokens: List<String>) {
+    suspend fun clearSearchHistory(
+        initialFeedbackTokens: List<String>,
+        onProgress: (Int) -> Unit,
+    ) {
         val session = innerTube.sessionSnapshot()
         if (!innerTube.hasSapCookieAuth(session)) return
         val requestTube = innerTube.createIsolatedSession(true)
-        requestTube.replaceSession(session.cookie, session.visitorData, session.dataSyncId, session.authUser, session.useLoginForBrowse)
+        requestTube.replaceSession(
+            session.cookie,
+            session.visitorData,
+            session.dataSyncId,
+            session.authUser,
+            session.useLoginForBrowse,
+            session.delegatedSessionId,
+        )
 
-        fun ensureSession() {
-            if (innerTube.sessionSnapshot() != session) throw CancellationException("InnerTube session changed")
+        suspend fun ensureSession() {
+            currentCoroutineContext().ensureActive()
+            val current = innerTube.sessionSnapshot()
+            if (current != session && !current.isDelegationInstallationOf(session) && !current.isVisitorPublicationOf(session)) {
+                throw CancellationException("InnerTube session changed")
+            }
         }
         try {
             val requestOperations = YouTubeSearchOperations(requestTube)
@@ -470,7 +536,7 @@ internal class YouTubeSearchOperations(
                             .mapNotNull(YouTubeSearchHistoryEntry::feedbackToken)
                     if (tokens.isEmpty()) return
                 }
-                val pending = tokens.filterNot(removedTokens::contains)
+                val pending = tokens.filter { it.isNotBlank() && it !in removedTokens }
                 if (pending.isEmpty()) {
                     if (++staleReads >= MAX_STALE_SEARCH_HISTORY_READS) error("Search history removal made no progress")
                 } else {
@@ -478,6 +544,7 @@ internal class YouTubeSearchOperations(
                     requestOperations.removeSearchHistoryItems(pending)
                     ensureSession()
                     removedTokens += pending
+                    onProgress(removedTokens.size)
                     staleReads = 0
                 }
                 tokens = emptyList()
@@ -495,9 +562,10 @@ internal class YouTubeSearchOperations(
         continuation: String?,
         recordSearchHistory: Boolean,
         throwOnFailure: Boolean = false,
+        applyContentFilters: Boolean = true,
     ): SearchResultPage? =
         withContext(responseDecodeDispatcher) {
-            searchFilteredOnCaller(query, filter, continuation, recordSearchHistory, throwOnFailure)
+            searchFilteredOnCaller(query, filter, continuation, recordSearchHistory, throwOnFailure, applyContentFilters)
         }
 
     private suspend fun searchFilteredOnCaller(
@@ -506,8 +574,10 @@ internal class YouTubeSearchOperations(
         continuation: String?,
         recordSearchHistory: Boolean,
         throwOnFailure: Boolean = false,
+        applyContentFilters: Boolean = true,
     ): SearchResultPage? =
         try {
+            ensureVisitorForAuthenticatedSearch(recordSearchHistory)
             val response =
                 if (continuation != null) {
                     innerTube
@@ -648,14 +718,19 @@ internal class YouTubeSearchOperations(
                         ?.jsonPrimitive
                         ?.contentOrNull
 
+            val results = items.distinctBy { it.id }.filterEpisodeSearchResults(filter)
             SearchResultPage(
-                BlockedContent.filterItems(items.distinctBy { it.id }.filterEpisodeSearchResults(filter)),
+                if (applyContentFilters) BlockedContent.filterItems(results) else results,
                 nextContinuation,
             )
         } catch (e: CancellationException) {
             throw e
         } catch (error: Exception) {
             if (throwOnFailure) throw error
-            null
+            SearchResultPage(
+                emptyList(),
+                onlineSearchFailed = true,
+                onlineSearchError = error.toYouTubeRequestError(),
+            )
         }
 }

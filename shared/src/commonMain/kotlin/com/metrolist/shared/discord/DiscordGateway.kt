@@ -78,8 +78,7 @@ class DiscordGateway(
         )
     val events: SharedFlow<GatewayEvent> = _events.asSharedFlow()
 
-    @Volatile private var _currentSeq: Int = 0
-    val currentSeq: Int get() = _currentSeq
+    @Volatile private var currentSeq: Int = 0
 
     @Volatile private var _sessionId: String? = null
     val sessionId: String? get() = _sessionId
@@ -346,7 +345,7 @@ class DiscordGateway(
         val t = json["t"]?.jsonPrimitive?.contentOrNull
         val s = json["s"]?.jsonPrimitive?.intOrNull
 
-        if (s != null && s > 0) _currentSeq = s
+        if (s != null && s > 0) currentSeq = s
 
         when (op) {
             OP_HELLO -> {
@@ -365,7 +364,7 @@ class DiscordGateway(
                         val data = d as? JsonObject ?: buildJsonObject {}
                         _sessionId = (data["session_id"] as? JsonPrimitive)?.content
                         val resumeUrl = (data["resume_gateway_url"] as? JsonPrimitive)?.contentOrNull
-                        if (resumeUrl != null) gatewayUrl = resumeUrl
+                        if (resumeUrl != null) gatewayUrl = discordResumeGatewayUrl(resumeUrl)
                         _events.emit(GatewayEvent.Ready)
                     }
 
@@ -383,7 +382,7 @@ class DiscordGateway(
             }
 
             OP_HEARTBEAT -> {
-                heartbeat(_currentSeq)
+                heartbeat(currentSeq)
             }
 
             OP_RECONNECT -> {
@@ -407,7 +406,7 @@ class DiscordGateway(
 
         _events.emit(GatewayEvent.Disconnected(code))
 
-        val action = DiscordReconnectStrategy.decide(code, _sessionId != null, _currentSeq, _sessionId)
+        val action = DiscordReconnectStrategy.decide(code, _sessionId != null, currentSeq, _sessionId)
 
         when (action) {
             is ReconnectAction.SurfaceFatal -> {
@@ -420,6 +419,8 @@ class DiscordGateway(
             }
 
             is ReconnectAction.Resume, is ReconnectAction.ReIdentify -> {
+                // A failed resume must start over on the initial URL with a new session.
+                if (action is ReconnectAction.ReIdentify) forgetSession()
                 delay(reconnectBackoff.nextDelayMs(rateLimited = code == 4008).milliseconds)
                 if (connectionGeneration.isCurrent(generation) && connectionAllowed()) performReconnect(action)
             }
@@ -460,7 +461,7 @@ class DiscordGateway(
                         close(4000, "heartbeat timeout")
                         break
                     }
-                    heartbeat(_currentSeq)
+                    heartbeat(currentSeq)
                 }
             }
     }
@@ -479,15 +480,20 @@ class DiscordGateway(
     }
 
     fun resetForFreshIdentify() {
-        _sessionId = null
-        _currentSeq = 0
+        forgetSession()
         reconnectBackoff.reset()
+    }
+
+    private fun forgetSession() {
+        _sessionId = null
+        currentSeq = 0
         gatewayUrl = DEFAULT_GATEWAY_URL
     }
 
     companion object {
         private const val TAG = "DiscordSvc"
-        private const val DEFAULT_GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json"
+        private const val GATEWAY_QUERY = "v=10&encoding=json"
+        private const val DEFAULT_GATEWAY_URL = "wss://gateway.discord.gg/?$GATEWAY_QUERY"
         private const val DEFAULT_HEARTBEAT_MS = 41250L
 
         private const val OP_DISPATCH = 0
@@ -499,6 +505,9 @@ class DiscordGateway(
         private const val OP_INVALID_SESSION = 9
         private const val OP_HELLO = 10
         private const val OP_HEARTBEAT_ACK = 11
+
+        // Discord sends resume_gateway_url without a query, but a resume must keep the version and encoding.
+        private fun discordResumeGatewayUrl(resumeUrl: String): String = "${resumeUrl.substringBefore('?').trimEnd('/')}/?$GATEWAY_QUERY"
     }
 }
 
