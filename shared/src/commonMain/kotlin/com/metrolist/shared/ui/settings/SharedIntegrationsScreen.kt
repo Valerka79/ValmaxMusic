@@ -95,7 +95,6 @@ fun SharedIntegrationsScreen(
         return
     }
 
-    val discordPresenceStrings = rememberDiscordPresenceStrings()
     val settingsHost =
         SharedSettingsHost(
             platform = host.platform,
@@ -114,12 +113,6 @@ fun SharedIntegrationsScreen(
                 when (page) {
                     SettingsPageId.LISTEN_TOGETHER -> host.onOpenListenTogether?.invoke() ?: run { showListenTogether = true }
                     else -> Unit
-                }
-            },
-            refreshablePages = setOf(SettingsPageId.DISCORD),
-            onPageRefresh = { pageId ->
-                if (pageId == SettingsPageId.DISCORD) {
-                    refreshDiscordPresence(host, discordPresenceStrings)
                 }
             },
         )
