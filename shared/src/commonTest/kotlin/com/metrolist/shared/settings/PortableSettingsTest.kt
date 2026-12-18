@@ -348,6 +348,7 @@ class PortableSettingsTest {
         val full = Settings(fullBacking)
         assertEquals("DE", full.contentCountry)
         assertEquals("old-cookie", full.innerTubeCookie)
+        assertTrue(full.resumeOnBluetoothConnect)
         assertTrue(
             listOf(
                 "handleAudioFocus",
@@ -355,7 +356,6 @@ class PortableSettingsTest {
                 "librarySortMode",
                 "enableMusicVideos",
                 "autoPlayMusicVideos",
-                "resumeOnBluetoothConnect",
                 "discordRpcAppId",
             ).none(fullBacking::hasKey),
         )
