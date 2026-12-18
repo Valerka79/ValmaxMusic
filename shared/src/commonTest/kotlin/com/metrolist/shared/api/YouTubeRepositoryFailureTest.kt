@@ -66,7 +66,7 @@ class YouTubeRepositoryFailureTest {
                     assertEquals("persisted-visitor", Settings.shared.visitorData)
                     assertEquals("2", Settings.shared.innerTubeAuthUser)
                     assertEquals("persisted-ai", Settings.shared.lyricsAiApiKey)
-                    assertFalse(YouTubeSessionState.showExpiredSessionNotice)
+                    assertFalse(YouTubeSessionState.showExpiredSessionNotice.value)
                 } finally {
                     client.close()
                 }
@@ -95,7 +95,7 @@ class YouTubeRepositoryFailureTest {
                     assertEquals("Music account", repository.getAccountInfo()?.name)
                     assertEquals(2, requests)
                     assertEquals(before, innerTube.sessionSnapshot())
-                    assertFalse(YouTubeSessionState.showExpiredSessionNotice)
+                    assertFalse(YouTubeSessionState.showExpiredSessionNotice.value)
                 }
             }
         }
@@ -122,7 +122,7 @@ class YouTubeRepositoryFailureTest {
                     assertNull(YouTubeRepository(innerTube).getAccountInfo())
                     assertTrue(requests >= 2)
                     assertEquals(before, innerTube.sessionSnapshot())
-                    assertFalse(YouTubeSessionState.showExpiredSessionNotice)
+                    assertFalse(YouTubeSessionState.showExpiredSessionNotice.value)
                 }
             }
         }
@@ -146,7 +146,7 @@ class YouTubeRepositoryFailureTest {
                     assertEquals(2, requests)
                     assertFalse(innerTube.hasSapCookieAuth())
                     assertEquals("SAPISID=persisted", Settings.shared.innerTubeCookie)
-                    assertTrue(YouTubeSessionState.showExpiredSessionNotice)
+                    assertTrue(YouTubeSessionState.showExpiredSessionNotice.value)
                 }
             }
         }
@@ -168,7 +168,7 @@ class YouTubeRepositoryFailureTest {
                 assertFailsWith<CancellationException> { YouTubeRepository(innerTube).getAccountInfo() }
                 assertEquals(2, requests)
                 assertEquals("SAPISID=new", innerTube.cookie)
-                assertFalse(YouTubeSessionState.showExpiredSessionNotice)
+                assertFalse(YouTubeSessionState.showExpiredSessionNotice.value)
             }
         }
 
@@ -188,7 +188,7 @@ class YouTubeRepositoryFailureTest {
                 assertFailsWith<CancellationException> { YouTubeRepository(innerTube).getAccountInfo() }
                 assertEquals(2, requests)
                 assertEquals(before, innerTube.sessionSnapshot())
-                assertFalse(YouTubeSessionState.showExpiredSessionNotice)
+                assertFalse(YouTubeSessionState.showExpiredSessionNotice.value)
             }
         }
 
@@ -216,7 +216,7 @@ class YouTubeRepositoryFailureTest {
                         publishExpiredSessionNotice = false,
                     ),
                 )
-                assertFalse(YouTubeSessionState.showExpiredSessionNotice)
+                assertFalse(YouTubeSessionState.showExpiredSessionNotice.value)
                 assertEquals("SAPISID=persisted", Settings.shared.innerTubeCookie)
             } finally {
                 client.close()
