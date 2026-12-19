@@ -361,32 +361,6 @@
         </receiver>
 
         <receiver
-            android:name="com.metrolist.android.widget.PlaylistWidgetReceiver"
-            android:exported="true"
-            android:label="@string/playlists">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/playlist_widget_info" />
-        </receiver>
-
-        <receiver
-            android:name="com.metrolist.android.widget.TurntableWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_turntable">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/turntable_widget_info" />
-        </receiver>
-
-        <receiver
             android:name="com.metrolist.android.widget.WidgetActionReceiver"
             android:exported="false" />
 
