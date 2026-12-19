@@ -362,7 +362,7 @@ class AnimatedArtworkService internal constructor(
 
     suspend fun fetchArtistArtwork(artist: String): ArtistArtworkFetchResult {
         val includeImage = Settings.shared.enableAppleMusicArtistImages
-        val includeVideo = Settings.shared.enableAppleMusicArtistVideos && Settings.shared.isAnimatedArtworkAllowedOnNetwork()
+        val includeVideo = Settings.shared.isAppleArtistAnimationEnabled && Settings.shared.isAnimatedArtworkAllowedOnNetwork()
         if (!includeImage && !includeVideo) return ArtistArtworkFetchResult.Unavailable
 
         cacheLoadJob.join()
@@ -468,7 +468,7 @@ class AnimatedArtworkService internal constructor(
         if (title.length > MAX_METADATA_CHARS || artist.length > MAX_METADATA_CHARS || (album?.length ?: 0) > MAX_METADATA_CHARS) {
             return null
         }
-        if (!Settings.shared.enableAnimatedCovers || !Settings.shared.isAnimatedArtworkAllowedOnNetwork()) return null
+        if (!Settings.shared.isAppleAlbumAnimationEnabled || !Settings.shared.isAnimatedArtworkAllowedOnNetwork()) return null
 
         cacheLoadJob.join()
 

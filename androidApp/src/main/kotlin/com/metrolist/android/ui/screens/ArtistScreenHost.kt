@@ -120,7 +120,7 @@ fun ArtistScreenHost(
     LaunchedEffect(
         info?.title,
         Settings.shared.enableAppleMusicArtistImages,
-        Settings.shared.enableAppleMusicArtistVideos,
+        Settings.shared.isAppleArtistAnimationEnabled,
         Settings.shared.appleMusicArtistVideoResolution,
         Settings.shared.lastResolvedContentCountry,
         Settings.shared.lastResolvedContentLanguage,
@@ -280,12 +280,12 @@ fun ArtistScreenHost(
         aboutImageUrl = info?.thumbnail ?: info?.banner,
         artistLogoUrl =
             uiState.appleMusicLogoUrl.takeIf {
-                Settings.shared.enableAppleMusicArtistImages || Settings.shared.enableAppleMusicArtistVideos
+                Settings.shared.enableAppleMusicArtistImages || Settings.shared.isAppleArtistAnimationEnabled
             },
         onAboutClick = { info?.let { onNavigateToAboutArtist(it) } },
         headerVideoLayer =
             uiState.appleMusicVideoUrl
-                ?.takeIf { Settings.shared.enableAppleMusicArtistVideos && artworkAllowedOnNetwork }
+                ?.takeIf { Settings.shared.isAppleArtistAnimationEnabled && artworkAllowedOnNetwork }
                 ?.let { url -> { modifier -> AnimatedCoverVideo(url = url, modifier = modifier) } },
         contentPadding = PaddingValues(bottom = LocalMiniPlayerBottomInset.current),
         onAppBarVisibleChange = { appBarVisible = it },

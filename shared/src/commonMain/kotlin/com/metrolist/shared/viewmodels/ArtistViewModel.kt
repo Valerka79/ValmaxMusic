@@ -173,7 +173,7 @@ class ArtistViewModel(
                 artistId,
                 artistName,
                 Settings.shared.enableAppleMusicArtistImages,
-                Settings.shared.enableAppleMusicArtistVideos,
+                Settings.shared.isAppleArtistAnimationEnabled,
                 Settings.shared.isAnimatedArtworkAllowedOnNetwork(),
                 Settings.shared.appleMusicArtistVideoResolution,
                 Settings.shared.lastResolvedContentCountry,
@@ -183,7 +183,7 @@ class ArtistViewModel(
         appleMusicArtworkRequestKey = requestKey
         appleMusicArtworkJob?.cancel()
         val includeImage = Settings.shared.enableAppleMusicArtistImages
-        val includeLogo = includeImage || Settings.shared.enableAppleMusicArtistVideos
+        val includeLogo = includeImage || Settings.shared.isAppleArtistAnimationEnabled
         _uiState.update {
             it.copy(
                 appleMusicArtworkUrl = it.appleMusicArtworkUrl.takeIf { includeImage },

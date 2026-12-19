@@ -490,7 +490,7 @@ class PlayerViewModel(
                 snapshotFlow {
                     listOf(
                         Settings.shared.isCanvasEnabled,
-                        Settings.shared.enableAnimatedCovers,
+                        Settings.shared.isAppleAlbumAnimationEnabled,
                         Settings.shared.canvasEnabledSources,
                         Settings.shared.musicVideoPlaybackEnabled,
                         Settings.shared.youtubeCanvasMode,
@@ -605,7 +605,7 @@ class PlayerViewModel(
             snapshotFlow {
                 listOf(
                     Settings.shared.isCanvasEnabled,
-                    Settings.shared.enableAnimatedCovers,
+                    Settings.shared.isAppleAlbumAnimationEnabled,
                     Settings.shared.animatedCoverResolution,
                     Settings.shared.playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN,
                     Settings.shared.canvasEnabledSources,
@@ -942,7 +942,7 @@ class PlayerViewModel(
 
     private fun activeCanvasSources(): Set<CanvasContentSource> =
         CanvasContentSource.parseEnabled(Settings.shared.canvasEnabledSources).filterTo(mutableSetOf()) {
-            it.isEnabled(Settings.shared.isCanvasEnabled, Settings.shared.enableAnimatedCovers)
+            it.isEnabled(Settings.shared.isCanvasEnabled, Settings.shared.isAppleAlbumAnimationEnabled)
         }
 
     private suspend fun loadAnimatedCovers(

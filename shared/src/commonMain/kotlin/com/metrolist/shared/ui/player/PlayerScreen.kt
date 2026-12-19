@@ -1109,7 +1109,7 @@ fun PlayerScreen(
     val canvasLayers = remember(artworkAllowedOnNetwork) { CanvasLayers() }
     LaunchedEffect(
         playerThumbnailStyle,
-        Settings.shared.enableAnimatedCovers,
+        Settings.shared.isAppleAlbumAnimationEnabled,
         Settings.shared.isCanvasEnabled,
         Settings.shared.canvasEnabledSources,
         Settings.shared.canvasContentOrder,
@@ -1125,7 +1125,7 @@ fun PlayerScreen(
             canvasLayers.failed,
             artworkAllowedOnNetwork,
             Settings.shared.isCanvasEnabled,
-            Settings.shared.enableAnimatedCovers,
+            Settings.shared.isAppleAlbumAnimationEnabled,
             Settings.shared.canvasContentOrder,
             Settings.shared.canvasEnabledSources,
             Settings.shared.musicVideoPlaybackEnabled,

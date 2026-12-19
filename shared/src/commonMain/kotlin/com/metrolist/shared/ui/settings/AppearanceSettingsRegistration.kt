@@ -17,7 +17,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import com.metrolist.shared.generated.resources.*
 import com.metrolist.shared.settings.AndroidRefreshRateMode
-import com.metrolist.shared.settings.AnimatedCoverResolution
 import com.metrolist.shared.settings.AppLayout
 import com.metrolist.shared.settings.DensityScale
 import com.metrolist.shared.settings.LibraryGridColumnsRange
@@ -781,20 +780,6 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
     }
 
     if (SettingsPageId.PLAYER_ARTWORK in host.availablePages) {
-        val resolutionChoices =
-            AnimatedCoverResolution.entries.map { resolution ->
-                SettingsChoice(
-                    resolution.name,
-                    stringResource(
-                        when (resolution) {
-                            AnimatedCoverResolution.LOW_360 -> Res.string.animated_cover_resolution_low
-                            AnimatedCoverResolution.MEDIUM_720 -> Res.string.animated_cover_resolution_medium
-                            AnimatedCoverResolution.HIGH_1080 -> Res.string.animated_cover_resolution_high
-                            AnimatedCoverResolution.ORIGINAL -> Res.string.animated_cover_resolution_original
-                        },
-                    ),
-                )
-            }
         page(
             id = SettingsPageId.PLAYER_ARTWORK,
             title = stringResource(Res.string.artwork),
@@ -813,12 +798,6 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                         checked = settings.playerCanvasEnabled,
                     ) { settings.playerCanvasEnabled = it }
                 }
-                switch(
-                    id = "animatedCovers",
-                    title = stringResource(Res.string.enable_animated_covers),
-                    description = stringResource(Res.string.enable_animated_covers_desc),
-                    checked = settings.enableAnimatedCovers,
-                ) { settings.enableAnimatedCovers = it }
                 if (host.platform != SettingsPlatform.DESKTOP) {
                     switch(
                         id = "disableAnimatedArtworkOnMobileData",
@@ -827,27 +806,18 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                         checked = settings.disableAnimatedArtworkOnMobileData,
                     ) { settings.disableAnimatedArtworkOnMobileData = it }
                 }
-                choice(
-                    id = "animatedCoverResolution",
-                    title = stringResource(Res.string.animated_cover_resolution),
-                    description = stringResource(Res.string.animated_cover_resolution_desc),
-                    valueLabel = resolutionChoices.first { it.id == settings.animatedCoverResolution.name }.label,
-                    choices = resolutionChoices,
-                    selectedChoiceId = settings.animatedCoverResolution.name,
-                    enabled = settings.enableAnimatedCovers,
-                ) { settings.animatedCoverResolution = AnimatedCoverResolution.valueOf(it) }
             }
             group(
                 "sources",
                 stringResource(Res.string.artwork_sources),
                 stringResource(Res.string.canvas_content_order_desc),
-                enabled = canvasEnabled || settings.enableAnimatedCovers,
+                enabled = canvasEnabled || settings.isAppleAlbumAnimationEnabled,
             ) {
                 custom(
                     id = "canvasContentOrder",
                     title = stringResource(Res.string.canvas_content_order),
                 ) {
-                    CanvasContentOrderSetting(host.platform, canvasEnabled, settings.enableAnimatedCovers)
+                    CanvasContentOrderSetting(host.platform, canvasEnabled, settings.isAppleAlbumAnimationEnabled)
                 }
             }
             if (host.platform != SettingsPlatform.IOS) {
@@ -858,20 +828,6 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                         description = stringResource(Res.string.apple_music_artist_images_description),
                         checked = settings.enableAppleMusicArtistImages,
                     ) { settings.enableAppleMusicArtistImages = it }
-                    switch(
-                        id = "appleMusicArtistVideos",
-                        title = stringResource(Res.string.apple_music_artist_videos_title),
-                        description = stringResource(Res.string.apple_music_artist_videos_description),
-                        checked = settings.enableAppleMusicArtistVideos,
-                    ) { settings.enableAppleMusicArtistVideos = it }
-                    choice(
-                        id = "appleMusicArtistVideoResolution",
-                        title = stringResource(Res.string.apple_music_artist_video_quality_title),
-                        description = stringResource(Res.string.apple_music_artist_video_quality_description),
-                        valueLabel = resolutionChoices.first { it.id == settings.appleMusicArtistVideoResolution.name }.label,
-                        choices = resolutionChoices,
-                        selectedChoiceId = settings.appleMusicArtistVideoResolution.name,
-                    ) { settings.appleMusicArtistVideoResolution = AnimatedCoverResolution.valueOf(it) }
                 }
             }
             if (host.platform == SettingsPlatform.ANDROID) {

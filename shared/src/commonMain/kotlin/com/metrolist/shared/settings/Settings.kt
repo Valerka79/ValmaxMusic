@@ -480,10 +480,10 @@ class Settings(
     var hasCanvasToggle = false
 
     val isCanvasEnabled: Boolean
-        get() = if (hasCanvasToggle) playerCanvasEnabled else enableAnimatedCovers
+        get() = if (hasCanvasToggle) playerCanvasEnabled else isAppleAlbumAnimationEnabled
 
     val isAnimatedArtworkOrCanvasEnabled: Boolean
-        get() = isCanvasEnabled || enableAnimatedCovers
+        get() = isCanvasEnabled || isAppleAlbumAnimationEnabled
 
     var audioQuality by preference("AUTO")
     var audioNormalization by preference(false)
@@ -748,6 +748,10 @@ class Settings(
     }
 
     var playbackClientHealthJson by blobPreference(PlaybackClientHealthJsonKey)
+
+    // Keep legacy preferences readable for backups, but do not activate Apple artwork video in Slim.
+    val isAppleAlbumAnimationEnabled: Boolean get() = false
+    val isAppleArtistAnimationEnabled: Boolean get() = false
 
     var enableAnimatedCovers by preference(false)
     var disableAnimatedArtworkOnMobileData by preference(DisableAnimatedArtworkOnMobileDataKey, false)
