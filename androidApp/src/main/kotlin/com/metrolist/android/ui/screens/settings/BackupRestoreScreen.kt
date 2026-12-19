@@ -291,9 +291,6 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
         remember(database) {
             PlaylistImportManager(database, GlobalYouTubeRepository.instance)
         }
-    LaunchedEffect(spotifyImportManager) {
-        withContext(Dispatchers.IO) { spotifyImportManager.restorePersistedSession() }
-    }
 
     var isRestoring by remember { mutableStateOf(false) }
     var playlists by remember { mutableStateOf(emptyList<PlaylistEntity>()) }
@@ -625,15 +622,6 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
     fun handleLinkOrTextSubmitted(rawInput: String) {
         val trimmed = rawInput.trim()
         if (trimmed.isBlank()) return
-
-        if (trimmed.contains("collection/tracks")) {
-            if (spotifyImportManager.isAuthenticated) {
-                loadSpotifyLibrary()
-            } else {
-                showSpotifyLogin = true
-            }
-            return
-        }
 
         val sourceType = UnifiedPlaylistImporter.detectSource(trimmed)
         val initialSource =
