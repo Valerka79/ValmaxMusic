@@ -75,10 +75,8 @@ import com.metrolist.android.playlistimport.containsAndroidInaccessibleReference
 import com.metrolist.android.playlistimport.preparePlaylistBatch
 import com.metrolist.android.playlistimport.preparePlaylistPreview
 import com.metrolist.android.playlistimport.readPlaylistFile
-import com.metrolist.android.spotifyimport.SpotifyLoginScreen
 import com.metrolist.android.spotifyimport.SpotifyPlaylistPickerSheet
 import com.metrolist.android.spotifyimport.SpotifyPlaylistPreviewSheet
-import com.metrolist.android.spotifyimport.androidSpotifyImportManager
 import com.metrolist.android.ui.component.TaskBottomSheet
 import com.metrolist.android.utils.launchSafely
 import com.metrolist.android.utils.startActivitySafely
@@ -191,7 +189,6 @@ import com.metrolist.shared.generated.resources.restore_stage_restarting_app
 import com.metrolist.shared.generated.resources.restore_stage_stopping_app
 import com.metrolist.shared.generated.resources.restore_stage_validating_database
 import com.metrolist.shared.generated.resources.restore_stage_verifying_database
-import com.metrolist.shared.generated.resources.spotify_import_skipped_playlists
 import com.metrolist.shared.generated.resources.unknown
 import com.metrolist.shared.generated.resources.youtube_music
 import com.metrolist.shared.playlistimport.AppleMusicPlaylistImporter
@@ -271,7 +268,6 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
     val importedPlaylistText = stringResource(Res.string.imported_playlist)
     val playlistText = stringResource(Res.string.playlist)
     val unknownText = stringResource(Res.string.unknown)
-    val importProviderSpotifyText = stringResource(Res.string.import_provider_spotify)
     val importProviderAppleMusicText = stringResource(Res.string.import_provider_apple_music)
 
     val context = LocalContext.current
@@ -295,7 +291,6 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
         remember(database) {
             PlaylistImportManager(database, GlobalYouTubeRepository.instance)
         }
-    val spotifyImportManager = androidSpotifyImportManager
     LaunchedEffect(spotifyImportManager) {
         withContext(Dispatchers.IO) { spotifyImportManager.restorePersistedSession() }
     }
@@ -346,20 +341,7 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
     var duplicateWarning by remember { mutableStateOf<ImportProgressState.DuplicateDetected?>(null) }
     var pendingDuplicateDestination by remember { mutableStateOf<PlaylistImportManager.Destination?>(null) }
 
-    var showSpotifyProviderDialog by remember { mutableStateOf(false) }
-    val spotifyInputUrl = remember { TextFieldState() }
-    var showSpotifyLogin by remember { mutableStateOf(false) }
-    var isSpotifyAuthenticating by remember { mutableStateOf(false) }
-    var spotifyAuthenticationError by remember { mutableStateOf<String?>(null) }
-    var showSpotifyPlaylistPicker by remember { mutableStateOf(false) }
-    var spotifyPlaylistMetas by remember { mutableStateOf<List<PlaylistMeta>?>(null) }
-    var selectedSpotifyPlaylistUris by remember { mutableStateOf(emptySet<String>()) }
-    var showSpotifyPreviewSheet by remember { mutableStateOf(false) }
     var accountPlaylists by remember { mutableStateOf<AccountPlaylistPreparation?>(null) }
-    var spotifyLoadWarning by remember { mutableStateOf<String?>(null) }
-    var loadedSpotifyPlaylists by remember { mutableStateOf<List<SpotifyImportManager.LoadedPlaylist>?>(null) }
-    var previewSelectedUri by remember { mutableStateOf<String?>(null) }
-
     var showAppleMusicProviderDialog by remember { mutableStateOf(false) }
     val appleMusicInputUrl = remember { TextFieldState() }
     var showAppleMusicLogin by remember { mutableStateOf(false) }
@@ -627,17 +609,6 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
         }
     }
 
-    fun loadSpotifyLibrary() {
-        reportPreparationStartFailure(
-            AndroidPlaylistImportTransfer.prepareForeground(
-                context = context,
-                playlistTitle = spotifySource,
-                source = spotifySource,
-                type = PlaylistImportPreparationType.SPOTIFY_PLAYLISTS,
-            ) { spotifyImportManager.loadPlaylists() },
-        )
-    }
-
     fun loadAppleMusicLibrary(token: String) {
         reportPreparationStartFailure(
             AndroidPlaylistImportTransfer.prepareForeground(
@@ -706,12 +677,10 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
                 AndroidPlaylistImportTransfer.currentPreparationResult(available.requestId)
                     ?: return@collect
             retainedPreparationRequestId = outcome.requestId
-            isSpotifyAuthenticating = false
             isAppleMusicAuthenticating = false
             isDeezerAuthenticating = false
             isTidalAuthenticating = false
             isAmazonAuthenticating = false
-            showSpotifyLogin = false
             showAppleMusicLogin = false
             showDeezerLogin = false
             showTidalLogin = false
@@ -742,31 +711,8 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
                     accountPlaylists = outcome.result.getOrThrow() as AccountPlaylistPreparation
                 }
 
-                PlaylistImportPreparationType.SPOTIFY_PLAYLISTS -> {
-                    @Suppress("UNCHECKED_CAST")
-                    val playlists = outcome.result.getOrThrow() as List<PlaylistMeta>
-                    if (spotifyPlaylistMetas !== playlists) selectedSpotifyPlaylistUris = emptySet()
-                    spotifyPlaylistMetas = playlists
-                    showSpotifyLogin = false
-                    showSpotifyPlaylistPicker = true
-                }
-
-                PlaylistImportPreparationType.SPOTIFY_TRACKS -> {
-                    val result = outcome.result.getOrThrow() as SpotifyImportManager.LoadedPlaylists
-                    val loaded = result.playlists
-                    if (loadedSpotifyPlaylists !== loaded) {
-                        spotifyLoadWarning =
-                            if (result.failedCount > 0) {
-                                getPluralString(Res.plurals.spotify_import_skipped_playlists, result.failedCount, result.failedCount) +
-                                    "\n\n" + result.failures.joinToString("\n") { it.playlistName }
-                            } else {
-                                null
-                            }
-                        previewSelectedUri = loaded.firstOrNull()?.uri
-                    }
-                    loadedSpotifyPlaylists = loaded
-                    showSpotifyPreviewSheet = true
-                }
+                PlaylistImportPreparationType.SPOTIFY_PLAYLISTS,
+                PlaylistImportPreparationType.SPOTIFY_TRACKS -> clearRetainedPreparationResult()
 
                 PlaylistImportPreparationType.APPLE_PLAYLISTS -> {
                     val preparation = outcome.result.getOrThrow() as ApplePlaylistPreparation
@@ -1047,35 +993,6 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
                     Text(androidStringResource(android.R.string.cancel))
                 }
             },
-        )
-    }
-
-    PopupVisibility(visible = showSpotifyProviderDialog) {
-        ProviderChoiceDialog(
-            titleRes = Res.string.import_provider_spotify,
-            accountActionRes =
-                if (spotifyImportManager.isAuthenticated) {
-                    Res.string.import_spotify_account_playlists
-                } else {
-                    Res.string.import_connect_spotify_account
-                },
-            descriptionRes =
-                if (spotifyImportManager.isAuthenticated) {
-                    Res.string.import_spotify_account_playlists
-                } else {
-                    Res.string.import_provider_spotify_desc
-                },
-            linkPromptRes = Res.string.import_paste_spotify_link,
-            linkHintRes = Res.string.import_paste_spotify_hint,
-            input = spotifyInputUrl,
-            onConnect = {
-                if (spotifyImportManager.isAuthenticated) loadSpotifyLibrary() else showSpotifyLogin = true
-            },
-            onImportLink = { input ->
-                returnToImportInput = { showSpotifyProviderDialog = true }
-                handleLinkOrTextSubmitted(input)
-            },
-            onDismiss = { showSpotifyProviderDialog = false },
         )
     }
 
@@ -1385,115 +1302,6 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
                 }
             },
         )
-    }
-
-    if (showSpotifyLogin) {
-        SpotifyLoginScreen(
-            isAuthenticating = isSpotifyAuthenticating,
-            authenticationError = spotifyAuthenticationError,
-            onClearAuthenticationError = { spotifyAuthenticationError = null },
-            onSessionCookie = { cookie ->
-                if (!isSpotifyAuthenticating) {
-                    isSpotifyAuthenticating = true
-                    spotifyAuthenticationError = null
-                    reportPreparationStartFailure(
-                        AndroidPlaylistImportTransfer.prepareForeground(
-                            context = context,
-                            playlistTitle = spotifySource,
-                            source = spotifySource,
-                            type = PlaylistImportPreparationType.SPOTIFY_PLAYLISTS,
-                        ) {
-                            spotifyImportManager.authenticate(cookie)
-                            spotifyImportManager.loadPlaylists()
-                        },
-                        showError = false,
-                    ) { error ->
-                        isSpotifyAuthenticating = false
-                        spotifyAuthenticationError = importErrorMessage(error)
-                    }
-                }
-            },
-            onNavigateBack = {
-                showSpotifyLogin = false
-                isSpotifyAuthenticating = false
-                spotifyAuthenticationError = null
-            },
-        )
-    }
-
-    spotifyPlaylistMetas?.let { metas ->
-        if (showSpotifyPlaylistPicker) {
-            SpotifyPlaylistPickerSheet(
-                playlists = metas,
-                selectedUris = selectedSpotifyPlaylistUris,
-                onSelectionChange = { selectedSpotifyPlaylistUris = it },
-                onReview = {
-                    showSpotifyPlaylistPicker = false
-                    val selectedMetas = metas.filter { it.uri in selectedSpotifyPlaylistUris }
-                    reportPreparationStartFailure(
-                        AndroidPlaylistImportTransfer.prepareForeground(
-                            context = context,
-                            playlistTitle = spotifySource,
-                            source = spotifySource,
-                            type = PlaylistImportPreparationType.SPOTIFY_TRACKS,
-                            replaceRetainedResult = true,
-                        ) { update ->
-                            spotifyImportManager.loadPlaylistsForImport(
-                                playlists = selectedMetas,
-                                onTrackProgress = { _, _, loaded, total ->
-                                    update(ImportProgressState.LoadingTracks(spotifySource, loaded, total))
-                                },
-                            )
-                        },
-                    )
-                },
-                onDismiss = {
-                    showSpotifyPlaylistPicker = false
-                    clearRetainedPreparationResult()
-                },
-            )
-        }
-    }
-
-    PopupContent(spotifyLoadWarning) { warning ->
-        AlertDialog(
-            onDismissRequest = { spotifyLoadWarning = null },
-            title = { Text(stringResource(Res.string.import_error_details_title)) },
-            text = { Text(warning) },
-            confirmButton = {
-                TextButton(
-                    onClick = { spotifyLoadWarning = null },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text(stringResource(Res.string.close)) }
-            },
-        )
-    }
-
-    loadedSpotifyPlaylists?.let { loaded ->
-        if (showSpotifyPreviewSheet && spotifyLoadWarning == null) {
-            SpotifyPlaylistPreviewSheet(
-                playlists = loaded,
-                selectedPlaylistUri = previewSelectedUri,
-                onPlaylistSelected = { previewSelectedUri = it },
-                onBack = {
-                    showSpotifyPreviewSheet = false
-                    AndroidPlaylistImportTransfer.restorePreviousPreparation()
-                },
-                onContinue = continueImport@{
-                    showSpotifyPreviewSheet = false
-                    if (loaded.size > 1) {
-                        startBatchImport(loaded, spotifySource, ImportSourceType.SPOTIFY)
-                        return@continueImport
-                    }
-                    val data =
-                        preparePlaylistPreview(loaded.singleOrNull(), importProviderSpotifyText, spotifySource, ImportSourceType.SPOTIFY)
-                    customPlaylistTitle.setTextAndPlaceCursorAtEnd(data.title)
-                    pendingImportData = data
-                    AndroidPlaylistImportTransfer.replacePreparationResult(data)
-                    showDestinationPicker = true
-                },
-            )
-        }
     }
 
     if (showAppleMusicLogin) {
@@ -1991,15 +1799,6 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
             title = stringResource(Res.string.playlist_imports_title),
             items =
                 listOf(
-                    SettingsSubScreenItem(
-                        title = stringResource(Res.string.import_provider_spotify),
-                        description = stringResource(Res.string.import_provider_spotify_desc),
-                        enabled = controlsEnabled,
-                        onClick = {
-                            spotifyInputUrl.clearText()
-                            showSpotifyProviderDialog = true
-                        },
-                    ),
                     SettingsSubScreenItem(
                         title = stringResource(Res.string.import_provider_apple_music),
                         description = stringResource(Res.string.import_provider_apple_music_desc),

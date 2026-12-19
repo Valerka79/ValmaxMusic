@@ -147,7 +147,7 @@ object UnifiedPlaylistImporter {
             val parsed =
                 when (source) {
                     ImportSourceType.SPOTIFY -> {
-                        SpotifyUrlPlaylistImporter.loadPlaylist(trimmed, fallbackTitles, onProgress)
+                        Result.failure(ImportException(ImportErrorKey.UnsupportedPlaylistEntries))
                     }
 
                     ImportSourceType.APPLE_MUSIC -> {
