@@ -43,7 +43,12 @@ enum class CanvasContentSource {
 fun CanvasContentSource.isEnabled(
     canvasEnabled: Boolean,
     animatedCoversEnabled: Boolean,
-): Boolean = if (this == CanvasContentSource.APPLE_MUSIC) animatedCoversEnabled else canvasEnabled
+): Boolean =
+    when (this) {
+        CanvasContentSource.SPOTIFY_CANVAS -> false
+        CanvasContentSource.YOUTUBE_MUSIC_VIDEO -> canvasEnabled
+        CanvasContentSource.APPLE_MUSIC -> animatedCoversEnabled
+    }
 
 fun animatedCoverCacheQuality(
     resolution: AnimatedCoverResolution,

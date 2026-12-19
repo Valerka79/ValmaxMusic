@@ -113,6 +113,7 @@ internal fun CanvasContentOrderSetting(
     val contentOrder = CanvasContentSource.parseOrder(settings.canvasContentOrder)
     val availableSources =
         contentOrder.filter {
+            if (it == CanvasContentSource.SPOTIFY_CANVAS) return@filter false
             when (platform) {
                 SettingsPlatform.ANDROID -> true
                 SettingsPlatform.DESKTOP -> it != CanvasContentSource.YOUTUBE_MUSIC_VIDEO
