@@ -59,7 +59,6 @@ data class SharedIntegrationsHost(
     val onClose: () -> Unit,
     val bottomContentPadding: Dp = 0.dp,
     val initialPage: SettingsPageId? = null,
-    val deviceConnect: DeviceConnectSettingsHost? = null,
     val listenTogetherManager: ListenTogetherManager? = null,
     val onOpenListenTogether: (() -> Unit)? = null,
     val onOpenUrl: (String) -> Unit = {},
@@ -130,7 +129,6 @@ private fun buildIntegrationsRegistry(
 ): SettingsUiRegistry {
     val settings = Settings.shared
     val builder = SettingsUiRegistryBuilder()
-    host.deviceConnect?.let { builder.deviceConnectPage(it) }
     if (remoteApiSupported) {
         builder.remoteApiPage(host.onCopyText, host.onCopySensitiveText, host.onRequestLocalNetworkAccess, host.onMessage)
     }
@@ -160,7 +158,6 @@ private fun buildIntegrationsRegistry(
     builder.rootGroup(
         stringResource(Res.string.integrations),
         *listOfNotNull(
-            SettingsPageId.DEVICE_CONNECT.takeIf { host.deviceConnect != null },
             SettingsPageId.REMOTE_API.takeIf { remoteApiSupported },
             SettingsPageId.LISTEN_TOGETHER.takeIf { host.listenTogetherManager != null || host.onOpenListenTogether != null },
         ).toTypedArray(),

@@ -235,7 +235,6 @@ class MainActivity : ComponentActivity() {
                     recreate()
                     return@run
                 }
-                app.restoreDeviceConnectIfEnabled()
                 prepareIncomingPlayback()
                 showContent()
             }

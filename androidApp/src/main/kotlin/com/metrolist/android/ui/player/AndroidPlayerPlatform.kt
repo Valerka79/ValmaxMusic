@@ -42,7 +42,6 @@ import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.DataSource
 import com.metrolist.android.App
 import com.metrolist.android.LocalPlaylistAdder
-import com.metrolist.android.deviceconnect.AndroidDeviceConnect
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.android.playback.PlayerConnection
 import com.metrolist.android.playback.SongDownloadManager
@@ -106,11 +105,7 @@ class AndroidPlayerPlatform(
     }
 
     @Composable
-    override fun isDeviceConnectActive(): Boolean {
-        val state by AndroidDeviceConnect.manager.remote.state
-            .collectAsState()
-        return state.sessionId != null
-    }
+    override fun isDeviceConnectActive(): Boolean = false
 
     @Composable
     override fun isTouchExplorationEnabled(): Boolean {

@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import com.metrolist.android.LocalMiniPlayerBottomInset
 import com.metrolist.android.deviceconnect.AndroidDeviceConnect
-import com.metrolist.android.ui.screens.rememberDeviceConnectSettingsHost
 import com.metrolist.android.utils.copyToClipboard
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.copied
@@ -52,7 +51,6 @@ fun IntegrationsScreen(
                 onClose = onNavigateBack,
                 bottomContentPadding = LocalMiniPlayerBottomInset.current,
                 initialPage = initialPage,
-                deviceConnect = rememberDeviceConnectSettingsHost(),
                 onOpenListenTogether = onNavigateToListenTogether,
                 onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
                 onRequestLocalNetworkAccess =

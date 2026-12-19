@@ -465,7 +465,6 @@ class MusicService :
             }
         }
 
-    private lateinit var syncPlayback: AndroidDeviceConnectPlayback
     private val podcastWriterScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val podcastProgress by lazy {
         PodcastPlaybackProgress(
@@ -746,9 +745,6 @@ class MusicService :
                 onLocalSeek = ::updatePendingRestorePosition,
                 onRemoteVolumeChange = ::setCastVolume,
                 onQueueChanged = ::synchronizeMediaSessionQueue,
-                onLocalQueueEdit = { previousEntries, positionMs ->
-                    AndroidDeviceConnect.manager.remote.localQueueEdited(previousEntries, player.queueSnapshot(), positionMs)
-                },
                 onQueueCleared = ::clearPersistedPlaybackState,
                 onExplicitPlay = {
                     Settings.shared.pendingContinuePlayback = false
@@ -771,27 +767,12 @@ class MusicService :
                 queueTitle = queueCoordinator.queueTitle,
                 automotivePlaybackRequestGate = automotivePlaybackRequestGate,
                 deviceConnectInterceptor = AndroidDeviceConnect::intercept,
-                isDeviceConnectFollowing = { AndroidDeviceConnect.manager.remote.isFollowing },
                 scope = serviceScope,
                 awaitLikes = { (application as App).startup.await() },
                 carConnected = carConnected,
             )
         listeningHistory =
             AndroidListeningHistory(player, castManager.state, serviceScope, getKoin().get<PlayHistoryRepository>()::recordLocalPlay)
-        syncPlayback =
-            AndroidDeviceConnectPlayback(
-                player = player,
-                queue = queueCoordinator,
-                video = videoMode,
-                transitions = transitions,
-                history = listeningHistory,
-                repeatMode = _repeatMode,
-                shuffleModeEnabled = _shuffleModeEnabled,
-                fetchPlaybackResource = { song, wantVideo -> fetchPlaybackResource(song, wantVideo).resource },
-                isCasting = { castManager.state.value.status != CastConnectionStatus.DISCONNECTED },
-                onSave = ::savePlaybackState,
-                onQueueCleared = ::clearPersistedPlaybackState,
-            )
         sleepTimerController =
             SleepTimerController(
                 scope = serviceScope,
@@ -829,7 +810,6 @@ class MusicService :
                 if (Settings.shared.hasSavedVolume) player.setVolume(Settings.shared.volume)
                 playbackPersistenceLifecycle.restore { restorePersistedPlayback() }
                 savePlaybackState()
-                AndroidDeviceConnect.manager.remote.attach(syncPlayback.port)
             }
         startPlaybackPersistence()
         startWidgetUpdates()
@@ -1564,15 +1544,6 @@ class MusicService :
     }
 
     private fun observePlaybackEvents() {
-        serviceScope.launch {
-            combine(
-                player.isPlaying,
-                player.wantsPlaybackState,
-                player.playbackStateFlow,
-                player.currentSong,
-                player.duration,
-            ) { _, _, _, _, _ -> Unit }.collect { AndroidDeviceConnect.manager.remote.localStateChanged() }
-        }
         serviceScope.launch {
             player.currentSong.collectLatest { song ->
                 updatePodcastProgress()
@@ -2699,8 +2670,6 @@ class MusicService :
             )
         videoMode.onQueuePlaybackStarted(playbackSong, hasVideo, player.currentPlaybackResource.value)
         if (stagedShouldCommit != null) return true
-        syncPlayback.onLocalTrackLoaded()
-        AndroidDeviceConnect.manager.remote.localStateChanged(trackChanged = true)
         if ((!queueCoordinator.isFiniteQueue || Settings.shared.autoLoadMore) && queueCoordinator.recommendationBootstrapJob == null) {
             bootstrapRecommendations(queueCoordinator.recommendationSeedSongId ?: request.song.id)
         }
@@ -3501,7 +3470,6 @@ class MusicService :
             }
         if (!loaded) return null
         val selectedTrackId = player.currentSong.value?.id ?: return null
-        syncPlayback.onLocalTrackLoaded()
         if (Settings.shared.autoLoadMore && queueCoordinator.recommendationBootstrapJob == null) {
             bootstrapRecommendations(queueCoordinator.recommendationSeedSongId ?: selectedTrackId)
         }
@@ -3788,8 +3756,6 @@ class MusicService :
         }
         isRunning = false
         running.value = false
-        syncPlayback.release()
-        AndroidDeviceConnect.manager.remote.detach(syncPlayback.port)
         castManager.closeImmediately()
         serviceScope.cancel()
         contentResolver.unregisterContentObserver(volumeMuteObserver)

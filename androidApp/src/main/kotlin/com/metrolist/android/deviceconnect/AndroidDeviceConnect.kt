@@ -29,8 +29,7 @@ object AndroidDeviceConnect {
         command: DcPlaybackCommand,
         expectedQueue: MusicQueueSnapshot? = null,
     ): Boolean =
-        manager.remote.intercept(command, expectedQueue = expectedQueue) ||
-            (AndroidListenTogetherManager.isGuestPlaybackLocked && command.action != DcPlaybackAction.VOLUME)
+        AndroidListenTogetherManager.isGuestPlaybackLocked && command.action != DcPlaybackAction.VOLUME
 
     // A relative skip must never start playback on a paired default device.
     internal fun interceptPreviousEpisode(

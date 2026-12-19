@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import com.metrolist.android.R
-import com.metrolist.android.deviceconnect.AndroidDeviceConnect
 import com.metrolist.android.playback.PlayerConnection
 import com.metrolist.android.playback.roomNeedsPlaybackService
 import com.metrolist.shared.generated.resources.Res
@@ -135,7 +134,6 @@ object AndroidListenTogetherManager {
                     notifications = ListenTogetherNotifications(applicationContext, it, scope)
                 }
             }
-        AndroidDeviceConnect.manager.remote.transferBlocked = { manager.hasActiveOrPendingRoom }
         if (
             replacedPlayer &&
             manager.role.value == ListenTogetherRoomRole.GUEST &&
@@ -304,7 +302,6 @@ private class AndroidListenTogetherPlayback(
             readiness.value = PlaybackReadiness.FAILED
         } else {
             if (!player.castState.value.isConnected) readiness.value = PlaybackReadiness.READY
-            AndroidDeviceConnect.manager.remote.localStateChanged(trackChanged = true)
         }
         return selectedTrackId
     }
@@ -315,37 +312,30 @@ private class AndroidListenTogetherPlayback(
 
     override suspend fun replaceUpcomingQueueFromRemote(songs: List<SongItem>) {
         currentPlayer?.replaceUpcomingQueueFromRemote(songs)
-        AndroidDeviceConnect.manager.remote.localStateChanged(trackChanged = false)
     }
 
     override suspend fun addToQueueFromRemote(song: SongItem) {
         currentPlayer?.addToQueueFromRemote(song)
-        AndroidDeviceConnect.manager.remote.localStateChanged(trackChanged = false)
     }
 
     override suspend fun skipToNextFromRemote() {
         currentPlayer?.skipToNextFromRemote()
-        AndroidDeviceConnect.manager.remote.localStateChanged(trackChanged = true)
     }
 
     override suspend fun skipToPreviousFromRemote() {
         currentPlayer?.skipToPreviousFromRemote()
-        AndroidDeviceConnect.manager.remote.localStateChanged(trackChanged = true)
     }
 
     override suspend fun setPlayingFromRemote(playing: Boolean) {
         currentPlayer?.setPlayingFromRemote(playing)
-        AndroidDeviceConnect.manager.remote.localStateChanged(trackChanged = false)
     }
 
     override suspend fun seekToFromRemote(positionMs: Long) {
         currentPlayer?.seekToFromRemote(positionMs)
-        AndroidDeviceConnect.manager.remote.localStateChanged(trackChanged = false)
     }
 
     override suspend fun setPlaybackSpeedFromRemote(speed: Float) {
         currentPlayer?.setPlaybackSpeedFromRemote(speed)
-        AndroidDeviceConnect.manager.remote.localStateChanged(trackChanged = false)
     }
 
     override suspend fun setVolumeFromRemote(volume: Float) {

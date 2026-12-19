@@ -31,7 +31,6 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import com.metrolist.android.backup.BackupRestoreManager
-import com.metrolist.android.deviceconnect.AndroidDeviceConnect
 import com.metrolist.android.di.appModule
 import com.metrolist.android.locale.AppLocale
 import com.metrolist.android.onboarding.LegacyInstallMigration
@@ -396,13 +395,6 @@ class App :
                 state,
                 PackageManager.DONT_KILL_APP,
             )
-        }
-    }
-
-    internal fun restoreDeviceConnectIfEnabled() {
-        val canUseLocalNetwork = AndroidDeviceConnect.canUseLocalNetwork(this)
-        get<CoroutineScope>().launch {
-            AndroidDeviceConnect.manager.restoreIfEnabled(applicationContext, canUseLocalNetwork)
         }
     }
 

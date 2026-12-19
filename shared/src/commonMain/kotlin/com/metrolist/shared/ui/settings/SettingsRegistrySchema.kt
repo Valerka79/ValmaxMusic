@@ -60,7 +60,6 @@ enum class SettingsPageId {
     SUPPORTED_LINKS,
     DISCORD,
     SCROBBLING,
-    DEVICE_CONNECT,
     REMOTE_API,
     LISTEN_TOGETHER,
     EQUALIZER,
