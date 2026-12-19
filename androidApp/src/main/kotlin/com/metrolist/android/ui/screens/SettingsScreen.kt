@@ -70,11 +70,7 @@ import com.metrolist.android.viewmodels.SearchViewModel
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.app_font_active
 import com.metrolist.shared.generated.resources.app_font_applied
-import com.metrolist.shared.generated.resources.app_font_checking
 import com.metrolist.shared.generated.resources.app_font_choose
-import com.metrolist.shared.generated.resources.app_font_download_and_use
-import com.metrolist.shared.generated.resources.app_font_download_error
-import com.metrolist.shared.generated.resources.app_font_downloading
 import com.metrolist.shared.generated.resources.app_font_import_custom
 import com.metrolist.shared.generated.resources.app_font_installed
 import com.metrolist.shared.generated.resources.app_font_invalid
@@ -191,10 +187,9 @@ fun SettingsScreen(
 
     val customFontFile = SharedPreferences.shared.androidCustomFontFile
     val hasCustomFont = AppFontManager.hasImportedFont(context, customFontFile)
-    var downloadingFontId by remember { mutableStateOf<String?>(null) }
     var installedFontIds by remember { mutableStateOf<Set<String>?>(null) }
     val importCustomFontLabel = stringResource(Res.string.app_font_import_custom)
-    LaunchedEffect(downloadingFontId) {
+    LaunchedEffect(context) {
         installedFontIds = QuickFontManager.downloadedFontIds(context)
     }
     var fontImportJob by remember { mutableStateOf<Job?>(null) }
@@ -263,46 +258,17 @@ fun SettingsScreen(
                 },
             ),
         )
-    val fontDownloadActions =
-        QuickFontManager.fonts.map { font ->
-            val fontName = stringResource(font.labelRes)
-            val isDownloaded = font.id in installedFontIds.orEmpty()
-            val isActive = activeFontId() == font.id && isDownloaded
+    val installedFontActions =
+        QuickFontManager.fonts.filter { it.id in installedFontIds.orEmpty() }.map { font ->
             SettingsHostAction(
                 id = "downloadFont:${font.id}",
-                title = fontName,
-                description =
-                    when {
-                        downloadingFontId == font.id -> stringResource(Res.string.app_font_downloading, fontName)
-                        installedFontIds == null -> stringResource(Res.string.app_font_checking)
-                        isActive -> stringResource(Res.string.app_font_active)
-                        isDownloaded -> stringResource(Res.string.app_font_installed)
-                        else -> stringResource(Res.string.app_font_download_and_use)
-                    },
-                enabled = installedFontIds != null && downloadingFontId == null,
+                title = stringResource(font.labelRes),
+                description = stringResource(
+                    if (activeFontId() == font.id) Res.string.app_font_active else Res.string.app_font_installed,
+                ),
                 onClick = {
-                    if (isDownloaded) {
-                        SharedPreferences.shared.appFont = FontOption.SYSTEM
-                        SharedPreferences.shared.androidActiveFontId = font.id
-                    } else {
-                        downloadingFontId = font.id
-                        scope.launch {
-                            QuickFontManager
-                                .downloadFonts(context, font.id)
-                                .onSuccess {
-                                    SharedPreferences.shared.appFont = FontOption.SYSTEM
-                                    SharedPreferences.shared.androidActiveFontId = font.id
-                                }.onFailure {
-                                    Toast
-                                        .makeText(
-                                            context,
-                                            getString(Res.string.app_font_download_error, fontName),
-                                            Toast.LENGTH_LONG,
-                                        ).show()
-                                }
-                            downloadingFontId = null
-                        }
-                    }
+                    SharedPreferences.shared.appFont = FontOption.SYSTEM
+                    SharedPreferences.shared.androidActiveFontId = font.id
                 },
             )
         }
@@ -508,7 +474,7 @@ fun SettingsScreen(
                         }
                     },
                     fontPrimaryActions = fontPrimaryActions,
-                    fontDownloadActions = fontDownloadActions,
+                    fontDownloadActions = installedFontActions,
                     onClearSearchHistory = searchViewModel.shared::clearSearchHistory,
                     onOpenPage = { page ->
                         if (page == SettingsPageId.SUPPORTED_LINKS) openSupportedLinks()
