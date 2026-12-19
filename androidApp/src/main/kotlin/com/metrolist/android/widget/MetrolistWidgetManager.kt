@@ -250,7 +250,6 @@ class MetrolistWidgetManager(
             }
             refreshProgressDemand()
         }
-        RecognizerWidgets.update(context)
     }
 
     suspend fun updateIdleValmaxMiniWidgets() =
