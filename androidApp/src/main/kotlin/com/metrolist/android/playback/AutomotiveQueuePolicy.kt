@@ -6,7 +6,6 @@ import androidx.media3.common.Player
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.metrolist.innertubex.extraction.StreamResolveException
-import com.metrolist.shared.deviceconnect.DcRepeatMode
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.isPodcast
 import com.metrolist.shared.playback.MusicQueueEntry
@@ -163,14 +162,12 @@ internal suspend fun resolveAutomotiveSearchSongQueue(
 internal data class AutomotivePlaybackIntent(
     val selectedSongOnly: Boolean,
     val radioSeed: Boolean,
-    val remoteRepeatMode: DcRepeatMode?,
 )
 
 internal fun automotivePlaybackIntent(mode: AutomotiveSongPlaybackMode?): AutomotivePlaybackIntent =
     AutomotivePlaybackIntent(
         selectedSongOnly = mode == AutomotiveSongPlaybackMode.SINGLE_SONG,
         radioSeed = mode == AutomotiveSongPlaybackMode.RADIO,
-        remoteRepeatMode = DcRepeatMode.OFF.takeIf { mode == AutomotiveSongPlaybackMode.RADIO },
     )
 
 private data class AutomotiveRadioSeedState(

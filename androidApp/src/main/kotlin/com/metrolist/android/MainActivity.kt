@@ -52,7 +52,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.lifecycleScope
-import com.metrolist.android.deviceconnect.AndroidDeviceConnect
 import com.metrolist.android.display.applyRefreshRatePreference
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.android.locale.AppLocale
@@ -267,7 +266,7 @@ class MainActivity : ComponentActivity() {
                     wantVideo = Settings.shared.videoViewerVisible,
                     canPlayLocally =
                         PlaybackNetworkStateStore.current.connected &&
-                            !AndroidListenTogetherManager.isGuestPlaybackLocked && !AndroidDeviceConnect.manager.remote.isActive,
+                            !AndroidListenTogetherManager.isGuestPlaybackLocked,
                 ) { source ->
                     get<StreamResolver>().resolve(
                         source.id,

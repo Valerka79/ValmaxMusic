@@ -55,8 +55,6 @@ import com.metrolist.innertubex.extraction.generateClientPlaybackNonce
 import com.metrolist.innertubex.extraction.strategy.PlaybackClientCatalog
 import com.metrolist.innertubex.sabr.ExperimentalSabrApi
 import com.metrolist.innertubex.sabr.findSabrProtocolException
-import com.metrolist.shared.deviceconnect.DcLocalPlaybackState
-import com.metrolist.shared.deviceconnect.DeviceConnectControllerClock
 import com.metrolist.shared.equalizer.AudioSpectrumMeter
 import com.metrolist.shared.equalizer.EqualizerProfiles
 import com.metrolist.shared.model.SongItem
@@ -769,7 +767,6 @@ class ExoPlaybackPlayer(
     private var pendingNetworkRecovery: PlaybackFailure? = null
     private var queueTrackChangePending = false
     private var speculativeQueueReplacementPreparation = false
-    private var controllerClock: DeviceConnectControllerClock? = null
     private var progressJob: Job? = null
     private var lastReportingSampleAtMs = Long.MIN_VALUE
     private var lastReportedInstance = 0L
@@ -799,7 +796,7 @@ class ExoPlaybackPlayer(
     private val streamFailureState = MutableSharedFlow<AndroidPlaybackRecoveryRequest>(extraBufferCapacity = 1)
     override val currentSong: StateFlow<SongItem?> = _currentSong.asStateFlow()
     override val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
-    override val wantsPlayback: Boolean get() = controllerClock?.playback?.playing ?: exo.playWhenReady
+    override val wantsPlayback: Boolean get() = exo.playWhenReady
 
     override fun setExternalReportingEnabled(enabled: Boolean) {
         playbackReporter.setReportingEnabled(enabled)
@@ -854,19 +851,19 @@ class ExoPlaybackPlayer(
                 playWhenReady: Boolean,
                 reason: Int,
             ) {
-                if (source !== exo || controllerClock != null) return
+                if (source !== exo) return
                 syncNextPlayback()
                 _wantsPlayback.value = playWhenReady
                 recordPlaybackState("Android playback intent changed.", mapOf("playWhenReadyReason" to reason.toString()))
             }
 
             override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
-                if (source !== exo || controllerClock != null) return
+                if (source !== exo) return
                 syncNextPlayback()
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (source !== exo || controllerClock != null) return
+                if (source !== exo) return
                 _isPlaying.value = isPlaying
                 sabrPlaybackCache.setPlaying(isPlaying)
                 recordPlaybackState("Android audio rendering changed.")
@@ -895,7 +892,7 @@ class ExoPlaybackPlayer(
                 player: Player,
                 events: Player.Events,
             ) {
-                if (source !== exo || player !== source || controllerClock != null) return
+                if (source !== exo || player !== source) return
                 _wantsPlayback.value = player.playWhenReady
                 _playbackSuppressionReason.value = player.playbackSuppressionReason
                 updateProgressState(reportSample = false)
@@ -906,7 +903,7 @@ class ExoPlaybackPlayer(
                 newPosition: Player.PositionInfo,
                 reason: Int,
             ) {
-                if (source !== exo || controllerClock != null) return
+                if (source !== exo) return
                 PlaybackEventLog.info(
                     PlaybackEventKind.PLAYER,
                     "Android native position discontinuity.",
@@ -952,7 +949,7 @@ class ExoPlaybackPlayer(
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (source !== exo || controllerClock != null) return
+                if (source !== exo) return
                 _playbackState.value = state
                 recordPlaybackState("Android playback state changed.")
                 if (state == Player.STATE_READY) {
@@ -1176,7 +1173,7 @@ class ExoPlaybackPlayer(
                     val (sampleProgress, visible, speed) = playback
                     updateProgressState(reportSample = true)
                     // UI consumers interpolate; background sampling stays fast while offload needs stall checks.
-                    while (sampleProgress && controllerClock == null) {
+                    while (sampleProgress) {
                         val positionMs = exo.currentPosition.coerceAtLeast(0L)
                         val urgentBackgroundCheck =
                             !visible &&
@@ -1237,43 +1234,6 @@ class ExoPlaybackPlayer(
         }
     }
 
-    override fun setControllerPlayback(playback: DcLocalPlaybackState?) {
-        if (playback == null) {
-            if (controllerClock == null) return
-            _currentPosition.value = getRealtimePositionMs()
-            controllerClock = null
-            displayVolumeState.value = _volume.value
-            _isPlaying.value = false
-            _wantsPlayback.value = false
-            _playbackSuppressionReason.value = Player.PLAYBACK_SUPPRESSION_REASON_NONE
-            _playbackState.value = Player.STATE_IDLE
-            return
-        }
-        if (controllerClock == null) {
-            stop()
-            exo.clearMediaItems()
-        }
-        controllerClock = DeviceConnectControllerClock(playback)
-        displayVolumeState.value = playback.volume
-        val song = playback.queue.displayedItems.getOrNull(playback.queue.currentIndex)
-        currentSongValue = song
-        _currentSong.value = song
-        _currentPosition.value = playback.positionMs
-        _duration.value = playback.durationMs
-        _bufferedPosition.value = playback.positionMs
-        setPlaybackSpeed(playback.speed)
-        playback.pitch?.let(::setPlaybackPitch)
-        _wantsPlayback.value = playback.playing
-        _playbackSuppressionReason.value = Player.PLAYBACK_SUPPRESSION_REASON_NONE
-        _isPlaying.value = playback.playing && playback.ready
-        _playbackState.value =
-            when {
-                playback.playbackError != null -> Player.STATE_IDLE
-                playback.ready -> Player.STATE_READY
-                else -> Player.STATE_BUFFERING
-            }
-    }
-
     override fun pause() {
         onPlaybackCommand()
         logCommand("pause")
@@ -1300,7 +1260,6 @@ class ExoPlaybackPlayer(
     override fun stop() {
         onPlaybackCommand()
         outputRecoveryState = outputRecoveryState.cancelUserRecovery()
-        controllerClock = null
         displayVolumeState.value = _volume.value
         requestCounter++
         playbackTransitions.clear()
@@ -1409,7 +1368,7 @@ class ExoPlaybackPlayer(
 
     override fun setVolume(level: Float) {
         _volume.value = level.coerceIn(0f, 1f)
-        if (controllerClock == null) displayVolumeState.value = _volume.value
+        displayVolumeState.value = _volume.value
         applyPlaybackGains()
     }
 
@@ -1525,10 +1484,10 @@ class ExoPlaybackPlayer(
     }
 
     override val playbackState: Int
-        get() = if (controllerClock != null) _playbackState.value else exo.playbackState
+        get() = exo.playbackState
 
     override val isReady: Boolean
-        get() = controllerClock?.playback?.ready ?: (exo.playbackState == Player.STATE_READY)
+        get() = exo.playbackState == Player.STATE_READY
 
     override fun appendPlaylistSongs(songs: List<SongItem>) {
         queue.appendPage(songs)
@@ -1583,7 +1542,7 @@ class ExoPlaybackPlayer(
                 occurrence.entryKey == queueEntry && occurrence.entryKey == currentQueueEntryKey() &&
                 currentInstance == playbackInstance && resource != null && currentResource === resource &&
                 currentSongValue?.id == resource.videoId && queue.currentSong()?.id == resource.videoId &&
-                controllerClock == null && !queueTrackChangePending && !playbackTransitions.pending.value &&
+                !queueTrackChangePending && !playbackTransitions.pending.value &&
                 !speculativeQueueReplacementPreparation && !wasTransitioningToNext && !nextStarted &&
                 (nextPlaylistIndex == C.INDEX_UNSET || exo.currentMediaItemIndex != nextPlaylistIndex) &&
                 exo.playbackState == Player.STATE_READY && exo.playerError == null
@@ -1741,18 +1700,16 @@ class ExoPlaybackPlayer(
         }
     }
 
-    override fun getRealtimePositionMs(): Long =
-        controllerClock?.positionMs()
-            ?: run {
-                val isLive = currentResource?.isLive == true || currentSongValue?.isLive == true || exo.isCurrentMediaItemLive
-                if (isLive) {
-                    getLiveSessionPositionMs()
-                } else if (currentInstance == 0L) {
-                    _currentPosition.value
-                } else {
-                    maxOf(minimumPositionMs, exo.currentPosition.coerceAtLeast(0L)).also { minimumPositionMs = it }
-                }
-            }
+    override fun getRealtimePositionMs(): Long {
+        val isLive = currentResource?.isLive == true || currentSongValue?.isLive == true || exo.isCurrentMediaItemLive
+        return if (isLive) {
+            getLiveSessionPositionMs()
+        } else if (currentInstance == 0L) {
+            _currentPosition.value
+        } else {
+            maxOf(minimumPositionMs, exo.currentPosition.coerceAtLeast(0L)).also { minimumPositionMs = it }
+        }
+    }
 
     override fun release() {
         a2dpMonitor.close()
@@ -2184,7 +2141,6 @@ class ExoPlaybackPlayer(
                 val listener =
                     object : Player.Listener {
                         override fun onIsPlayingChanged(isPlaying: Boolean) {
-                            if (controllerClock != null) return
                             if (!isCurrentNext(candidate, token)) return
                             nextProgressJob?.cancel()
                             reportNextPlaybackSample(candidate, token, resource, reporter)
@@ -3703,7 +3659,6 @@ class ExoPlaybackPlayer(
     private var lastEarlyStreamFailure: Throwable? = null
 
     private fun updateProgressState(reportSample: Boolean) {
-        if (controllerClock != null) return
         val isLive = currentResource?.isLive == true || currentSongValue?.isLive == true || exo.isCurrentMediaItemLive
         val position = if (isLive) getLiveSessionPositionMs() else getRealtimePositionMs()
         val progressPosition = playbackProgressPositionMs(isLive, exo.currentPosition, position)
@@ -3842,7 +3797,6 @@ class ExoPlaybackPlayer(
     private fun completePlaybackAtEof() = completePlaybackAtEof(exo.currentPosition.coerceAtLeast(0L))
 
     private fun completePlaybackAtEof(positionMs: Long) {
-        if (controllerClock != null) return
         if (eofInstance != currentInstance || lastEofInstance == currentInstance) return
         val completedInstance = currentInstance
         val completedReporter = playbackReporter
@@ -3903,7 +3857,7 @@ class ExoPlaybackPlayer(
                 state = outputRecoveryState,
                 signal = signal,
                 eligible =
-                    controllerClock == null && !isCasting() && !isVideoTransitionPending() && audioOutputEnabled && exo.volume > 0f &&
+                    !isCasting() && !isVideoTransitionPending() && audioOutputEnabled && exo.volume > 0f &&
                         currentInstance > 0L && currentResource != null && exo.isPlaying &&
                         !playbackTransitions.pending.value && !nextStarted && transitionGain == 1f &&
                         streamFailureState.subscriptionCount.value > 0,

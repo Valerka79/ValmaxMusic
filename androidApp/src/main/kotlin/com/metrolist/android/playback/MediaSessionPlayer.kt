@@ -31,18 +31,13 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
-import com.metrolist.android.deviceconnect.AndroidDeviceConnect
-import com.metrolist.android.deviceconnect.toDeviceConnectRepeatMode
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.cast.castVolumePercent
-import com.metrolist.shared.deviceconnect.DcPlaybackAction
-import com.metrolist.shared.deviceconnect.DcPlaybackCommand
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.isLive
 import com.metrolist.shared.model.playlistOccurrenceIdentity
 import com.metrolist.shared.playback.MusicQueueEntry
-import com.metrolist.shared.playback.MusicQueueSnapshot
 import com.metrolist.shared.playback.PlaybackSeekSource
 import com.metrolist.shared.playback.asManuallyAddedQueueItem
 import com.metrolist.shared.settings.BlockedContent
@@ -360,8 +355,6 @@ class MediaSessionPlayer(
     currentArtworkAuthority: String? = null,
     private val automotivePlaybackRequestGate: AutomotivePlaybackRequestGate? = null,
     private val isAutomotiveSongBlocked: (SongItem) -> Boolean = { it.isUnavailable || BlockedContent.isBlocked(it) },
-    private val isDeviceConnectFollowing: () -> Boolean = { false },
-    private val deviceConnectInterceptor: (DcPlaybackCommand, MusicQueueSnapshot?) -> Boolean = { _, _ -> false },
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob()),
     private val awaitLikes: suspend () -> Unit = {},
     private val extendPlaylistBeforeSkip: () -> Boolean = { false },
@@ -384,21 +377,6 @@ class MediaSessionPlayer(
         MediaSessionItemCache { thumbnail -> currentArtworkUri(thumbnail)?.let(currentArtwork::uriForMetadata) }
     private val timelineDurationPublicationTracker = TimelineDurationPublicationTracker()
     private val castTimelineDurationPublicationTracker = CastTimelineDurationPublicationTracker()
-
-    private fun interceptDeviceConnect(
-        command: DcPlaybackCommand,
-        expectedQueue: MusicQueueSnapshot? = null,
-    ): Boolean {
-        when (command.action) {
-            DcPlaybackAction.NEXT,
-            DcPlaybackAction.PREVIOUS,
-            DcPlaybackAction.CLEAR,
-            -> PlaybackSelections.select()
-
-            else -> Unit
-        }
-        return deviceConnectInterceptor(command, expectedQueue)
-    }
 
     private var terminalError: PlaybackException? = null
 
@@ -646,7 +624,6 @@ class MediaSessionPlayer(
 
     override fun play() {
         if (isPlaybackLockedProvider()) return
-        if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.PLAY), expectedQueue = musicPlayer.queueSnapshot())) return
         onExplicitPlay()
         setTerminalError(null)
         if (remotePlaybackState?.value?.isConnected == true) {
@@ -658,7 +635,6 @@ class MediaSessionPlayer(
 
     override fun pause() {
         if (isPlaybackLockedProvider()) return
-        if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.PAUSE))) return
         if (remotePlaybackState?.value?.isConnected == true) onRemotePlaybackChange(false) else musicPlayer.pause()
         onExplicitPause()
     }
@@ -669,7 +645,7 @@ class MediaSessionPlayer(
 
     fun clearCurrentSong() {
         if (isPlaybackLockedProvider()) return
-        if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.CLEAR))) return
+        PlaybackSelections.select()
         if (remotePlaybackState?.value?.isConnected == true) onRemoteStop() else musicPlayer.stop()
         onExplicitPause()
     }
@@ -696,16 +672,9 @@ class MediaSessionPlayer(
         if (mediaItemIndex !in 0 until mediaItemCount) return
         if (cancelPendingSelections) automotivePlaybackRequestGate?.cancelPendingRequests()
         val position = positionMs.coerceAtLeast(0L)
-        val action = if (mediaItemIndex == getCurrentMediaItemIndex()) DcPlaybackAction.SEEK else DcPlaybackAction.SELECT
-        if (cancelPendingSelections && action == DcPlaybackAction.SELECT) PlaybackSelections.select()
-        if (interceptDeviceConnect(
-                DcPlaybackCommand(action, index = mediaItemIndex, positionMs = position),
-                expectedQueue = musicPlayer.queueSnapshot(),
-            )
-        ) {
-            return
-        }
-        if (action == DcPlaybackAction.SELECT) {
+        val selecting = mediaItemIndex != getCurrentMediaItemIndex()
+        if (cancelPendingSelections && selecting) PlaybackSelections.select()
+        if (selecting) {
             if (remotePlaybackState?.value?.isConnected == true) return
             if (mediaItemIndex in musicPlayer.songQueue.value.indices) {
                 musicPlayer.skipToQueueItem(mediaItemIndex, position)
@@ -716,7 +685,7 @@ class MediaSessionPlayer(
             onLocalSeek(position)
             musicPlayer.seekTo(position, source)
         }
-        if (publishToRoom && action == DcPlaybackAction.SEEK) AndroidListenTogetherManager.currentManager?.sendSeek(position)
+        if (publishToRoom && !selecting) AndroidListenTogetherManager.currentManager?.sendSeek(position)
     }
 
     private fun publishPlaybackState() {
@@ -778,12 +747,6 @@ class MediaSessionPlayer(
 
     override fun setRepeatMode(repeatMode: Int) {
         if (isPlaybackLockedProvider()) return
-        if (interceptDeviceConnect(
-                DcPlaybackCommand(DcPlaybackAction.REPEAT, repeatMode = repeatMode.toDeviceConnectRepeatMode()),
-            )
-        ) {
-            return
-        }
         if (this.repeatMode.value == repeatMode) return
         this.repeatMode.value = repeatMode
     }
@@ -792,7 +755,6 @@ class MediaSessionPlayer(
 
     override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) {
         if (isPlaybackLockedProvider()) return
-        if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.SHUFFLE, enabled = shuffleModeEnabled))) return
         if (musicPlayer.isShuffleEnabled == shuffleModeEnabled) return
         musicPlayer.toggleShuffle()
         this.shuffleModeEnabled.value = shuffleModeEnabled
@@ -831,12 +793,6 @@ class MediaSessionPlayer(
         PlaybackParameters(musicPlayer.playbackSpeed(), musicPlayer.playbackPitch.value)
 
     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
-        if (!isPlaybackLockedProvider() &&
-            interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.SPEED, speed = playbackParameters.speed))
-        ) {
-            interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.PITCH, pitch = playbackParameters.pitch))
-            return
-        }
         musicPlayer.setTempoPitch(playbackParameters.speed, playbackParameters.pitch)
     }
 
@@ -1034,12 +990,10 @@ class MediaSessionPlayer(
             val index = getPreviousMediaItemIndex()
             if (index == C.INDEX_UNSET) return
             PlaybackSelections.select()
-            if (AndroidDeviceConnect.interceptPreviousEpisode(index, musicPlayer.queueSnapshot())) return
             seekToPreviousMediaItemInternal()
             return
         }
-        val action = if (forward) DcPlaybackAction.NEXT else DcPlaybackAction.PREVIOUS
-        if (interceptDeviceConnect(DcPlaybackCommand(action))) return
+        PlaybackSelections.select()
         when {
             forward && mediaItem -> seekToNextMediaItemInternal()
             forward -> seekToNextTrackInternal()
@@ -1099,7 +1053,6 @@ class MediaSessionPlayer(
 
     override fun setPlaybackSpeed(speed: Float) {
         if (isPlaybackLockedProvider()) return
-        if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.SPEED, speed = speed))) return
         musicPlayer.setPlaybackSpeed(speed)
     }
 
@@ -1386,13 +1339,6 @@ class MediaSessionPlayer(
         newIndex: Int,
     ) {
         if (isPlaybackLockedProvider()) return
-        if (interceptDeviceConnect(
-                DcPlaybackCommand(DcPlaybackAction.MOVE, index = currentIndex, toIndex = newIndex),
-                expectedQueue = musicPlayer.queueSnapshot(),
-            )
-        ) {
-            return
-        }
         mutateQueueItems { musicPlayer.moveQueueItem(currentIndex, newIndex) }
     }
 
@@ -1401,7 +1347,7 @@ class MediaSessionPlayer(
         toIndex: Int,
         newIndex: Int,
     ) {
-        if (isPlaybackLockedProvider() || isDeviceConnectFollowing()) return
+        if (isPlaybackLockedProvider()) return
         val itemCount = musicPlayer.songQueue.value.size
         val movedCount = toIndex - fromIndex
         if (fromIndex !in 0..itemCount || toIndex !in fromIndex..itemCount || newIndex !in 0..(itemCount - movedCount)) return
@@ -1418,13 +1364,6 @@ class MediaSessionPlayer(
 
     override fun removeMediaItem(index: Int) {
         if (isPlaybackLockedProvider()) return
-        if (interceptDeviceConnect(
-                DcPlaybackCommand(DcPlaybackAction.REMOVE, index = index),
-                expectedQueue = musicPlayer.queueSnapshot(),
-            )
-        ) {
-            return
-        }
         mutateQueueItems { musicPlayer.removeQueueItem(index) }
     }
 
@@ -1432,13 +1371,13 @@ class MediaSessionPlayer(
         fromIndex: Int,
         toIndex: Int,
     ) {
-        if (isPlaybackLockedProvider() || isDeviceConnectFollowing()) return
+        if (isPlaybackLockedProvider()) return
         mutateQueueItems { musicPlayer.removeQueueItems((fromIndex until toIndex).toSet()) }
     }
 
     override fun clearMediaItems() {
         if (isPlaybackLockedProvider()) return
-        if (interceptDeviceConnect(DcPlaybackCommand(DcPlaybackAction.CLEAR))) return
+        PlaybackSelections.select()
         val cleared =
             mutateQueueItems {
                 musicPlayer.removeQueueItems(
@@ -1523,7 +1462,7 @@ class MediaSessionPlayer(
         toIndex: Int,
         mediaItems: List<MediaItem>,
     ) {
-        if (isPlaybackLockedProvider() || isDeviceConnectFollowing()) return
+        if (isPlaybackLockedProvider()) return
         val replacements = resolveMediaItems(mediaItems) ?: return
         val itemCount = musicPlayer.songQueue.value.size
         if (fromIndex !in 0..itemCount || toIndex !in fromIndex..itemCount) return

@@ -12,17 +12,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.media3.common.Player
 import com.metrolist.android.R
-import com.metrolist.android.deviceconnect.AndroidDeviceConnect
-import com.metrolist.android.deviceconnect.toDeviceConnectRepeatMode
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.android.models.decodePersistPlayerState
 import com.metrolist.shared.api.PlaylistPage
 import com.metrolist.shared.cast.CastDevice
 import com.metrolist.shared.cast.CastState
-import com.metrolist.shared.deviceconnect.DcPlaybackAction
-import com.metrolist.shared.deviceconnect.DcPlaybackCommand
-import com.metrolist.shared.deviceconnect.DcSyncError
-import com.metrolist.shared.deviceconnect.DeviceConnectManager
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.error_unknown
 import com.metrolist.shared.generated.resources.playlist_unavailable
@@ -389,18 +383,17 @@ class PlayerConnection(
         combine(
             combine(
                 _isConnected,
-                AndroidDeviceConnect.manager.remote.state,
                 _queueSnapshot,
-            ) { isConnected, deviceConnectState, queue ->
-                Triple(isConnected, deviceConnectState, queue)
+            ) { isConnected, queue ->
+                isConnected to queue
             },
             _repeatMode,
             AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
             _currentSong,
-        ) { (isConnected, deviceConnectState, queue), repeatMode, isPlaybackLocked, song ->
+        ) { (isConnected, queue), repeatMode, isPlaybackLocked, song ->
             canSkipToPrevious(
                 isConnected || queue.displayedItems.isNotEmpty(),
-                deviceConnectState.sessionId != null,
+                false,
                 queue,
                 repeatMode,
                 isPlaybackLocked,
@@ -421,16 +414,15 @@ class PlayerConnection(
         combine(
             combine(
                 _isConnected,
-                AndroidDeviceConnect.manager.remote.state,
                 _queueSnapshot,
-            ) { isConnected, deviceConnectState, queue -> Triple(isConnected, deviceConnectState, queue) },
+            ) { isConnected, queue -> isConnected to queue },
             _repeatMode,
             AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
             playlistPageState,
-        ) { (isConnected, deviceConnectState, queue), repeatMode, isPlaybackLocked, playlistPage ->
+        ) { (isConnected, queue), repeatMode, isPlaybackLocked, playlistPage ->
             canSkipToNext(
                 isConnected || queue.displayedItems.isNotEmpty(),
-                deviceConnectState.sessionId != null,
+                false,
                 queue,
                 repeatMode,
                 isPlaybackLocked,
@@ -552,11 +544,6 @@ class PlayerConnection(
         }
 
     init {
-        scope.launch {
-            AndroidDeviceConnect.manager.state.collect { state ->
-                if (state.peers.any { it.state == DeviceConnectManager.PeerState.CONNECTED }) ensureConnected()
-            }
-        }
         scope.launch {
             MusicService.running.dropWhile { !it }.collect { running ->
                 if (running) {
@@ -875,19 +862,6 @@ class PlayerConnection(
             listenTogetherPlaybackRequestsState.tryEmit(ListenTogetherPlaybackRequest(song = song))
             return
         }
-        if (AndroidDeviceConnect.intercept(
-                DcPlaybackCommand(
-                    DcPlaybackAction.REPLACE_QUEUE,
-                    songs = listOf(song),
-                    index = 0,
-                    finite = !song.startsRadio,
-                    explicitRadioQueue = song.startsRadio,
-                    positionMs = startPositionMs,
-                ),
-            )
-        ) {
-            return
-        }
         playWhenConnected(generation) { playSongInternal(song, url, startPositionMs, startVideo) }
     }
 
@@ -1150,7 +1124,7 @@ class PlayerConnection(
     ) {
         // Synced queue snapshots have no continuation cursor in the wire protocol.
         if (playlistPage?.hasMore == true &&
-            (AndroidListenTogetherManager.isGuestPlaybackLocked || AndroidDeviceConnect.manager.remote.willStartRemotePlayback)
+            AndroidListenTogetherManager.isGuestPlaybackLocked
         ) {
             playlistRequestJob =
                 scope.launch {
@@ -1231,7 +1205,6 @@ class PlayerConnection(
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
                     !AndroidListenTogetherManager.isGuestPlaybackLocked &&
                     !_castState.value.isConnected &&
-                    !AndroidDeviceConnect.manager.remote.willStartRemotePlayback &&
                     !service.player.wantsPlayback &&
                     service.player.currentPlaybackResource.value != null &&
                     service.player.playbackStateFlow.value != Player.STATE_IDLE
@@ -1243,8 +1216,7 @@ class PlayerConnection(
                         service.playbackCommandGeneration == commandGeneration &&
                         (
                             !needsPromotion || (
-                                !service.player.wantsPlayback && !_castState.value.isConnected &&
-                                    !AndroidDeviceConnect.manager.remote.willStartRemotePlayback
+                                !service.player.wantsPlayback && !_castState.value.isConnected
                             )
                         )
                 },
@@ -1258,7 +1230,6 @@ class PlayerConnection(
         Settings.shared.pendingContinuePlayback = false
         if (deferUntilConnected { play() }) return
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
-        if (AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.PLAY), expectedQueue = _queueSnapshot.value)) return
         val service = musicService ?: return
         if (_castState.value.isConnected) {
             if (!_castState.value.isPlaying) service.toggleCastPlayback()
@@ -1292,11 +1263,9 @@ class PlayerConnection(
         val casting = service.castManager.state.value
         val current = if (casting.isConnected) casting.isPlaying else service.player.wantsPlayback
         // Only local playback has immediate intent. Remote reports can lag several commands.
-        if (requested == current && !casting.isConnected && !AndroidDeviceConnect.manager.remote.hasActiveOrPendingSession) return
+        if (requested == current && !casting.isConnected) return
         val playing = requested ?: !current
         if (playing && !beforePlay()) return
-        val action = if (playing) DcPlaybackAction.PLAY else DcPlaybackAction.PAUSE
-        if (AndroidDeviceConnect.intercept(DcPlaybackCommand(action), expectedQueue = _queueSnapshot.value)) return
         if (casting.isConnected) {
             service.setCastPlayback(playing)
         } else if (!playing) {
@@ -1314,8 +1283,6 @@ class PlayerConnection(
     ) {
         if (_currentSong.value?.isLive == true || _currentPlaybackResource.value?.isLive == true) return
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
-        val command = DcPlaybackCommand(DcPlaybackAction.SEEK, positionMs = position)
-        if (AndroidDeviceConnect.intercept(command, expectedQueue = currentQueueSnapshot())) return
         seekToInternal(position, publishToRoom = true, source = source)
     }
 
@@ -1336,7 +1303,6 @@ class PlayerConnection(
     }
 
     override fun setVolume(volume: Float) {
-        if (AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.VOLUME, volume = volume))) return
         if (deferUntilConnected { setVolume(volume) }) return
         val service = musicService ?: return
         if (_castState.value.isConnected) {
@@ -1400,7 +1366,7 @@ class PlayerConnection(
             podcastPresses.reset()
             if (!forward) {
                 skipPreviousTrack()
-            } else if (!AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.NEXT))) {
+            } else {
                 skipToNextInternal(local = true)
             }
         }
@@ -1431,7 +1397,6 @@ class PlayerConnection(
                     else -> return
                 }
             if (index !in queue.displayedItems.indices) return
-            if (AndroidDeviceConnect.interceptPreviousEpisode(index, queue)) return
             val player = musicService?.player ?: return
             if (player.queueSnapshot() != queue) return
             player.skipToQueueItem(
@@ -1441,7 +1406,6 @@ class PlayerConnection(
             )
             return
         }
-        if (AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.PREVIOUS))) return
         skipToPreviousInternal(local = true)
     }
 
@@ -1492,13 +1456,6 @@ class PlayerConnection(
         val player = musicService?.player ?: return
         if (player.queueSnapshot() != expectedQueue) return
         PlaybackSelections.select()
-        if (AndroidDeviceConnect.intercept(
-                DcPlaybackCommand(DcPlaybackAction.SELECT, index = index, toIndex = toIndex),
-                expectedQueue = expectedQueue,
-            )
-        ) {
-            return
-        }
         if (toIndex >= 0 && toIndex != index) player.moveQueueItem(index, toIndex)
         player.skipToQueueItem(if (toIndex >= 0) toIndex else index, resumePlayback = localSongChangeStartsPlayback())
     }
@@ -1511,46 +1468,27 @@ class PlayerConnection(
         val index = queueEntryIndex(state, entryKey) ?: return
         val updatedSong = state.promotedSuggestion(index)
         val targetIndex = if (updatedSong != null) state.currentIndex + 1 else index
-        val expectedQueue = player.queueSnapshot()
         PlaybackSelections.select()
-        if (AndroidDeviceConnect.intercept(
-                DcPlaybackCommand(
-                    DcPlaybackAction.SELECT,
-                    index = index,
-                    toIndex = targetIndex,
-                    promoteSuggestion = updatedSong != null,
-                ),
-                expectedQueue = expectedQueue,
-            )
-        ) {
-            return
-        }
         if (updatedSong != null) player.moveQueueItem(index, targetIndex, updatedSong)
         player.skipToQueueItem(targetIndex, resumePlayback = localSongChangeStartsPlayback())
     }
 
     fun setPlaybackPitch(pitch: Float) {
         val normalizedPitch = normalizePlaybackTempo(pitch) ?: return
-        if (AndroidDeviceConnect.manager.remote.intercept(DcPlaybackCommand(DcPlaybackAction.PITCH, pitch = normalizedPitch))) return
         Settings.shared.playbackPitch = normalizedPitch
         musicService?.player?.setPlaybackPitch(normalizedPitch)
     }
 
     override fun setPlaybackSpeed(speed: Float) {
         val normalizedSpeed = normalizePlaybackTempo(speed) ?: return
-        if (AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.SPEED, speed = normalizedSpeed))) return
+        if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         Settings.shared.playbackSpeed = normalizedSpeed
         musicService?.player?.setPlaybackSpeed(normalizedSpeed)
     }
 
     fun setRepeatMode(mode: Int) {
         if (deferUntilConnected { setRepeatMode(mode) }) return
-        if (AndroidDeviceConnect.intercept(
-                DcPlaybackCommand(DcPlaybackAction.REPEAT, repeatMode = mode.toDeviceConnectRepeatMode()),
-            )
-        ) {
-            return
-        }
+        if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         musicService?.media3Player?.repeatMode = mode
         _repeatMode.value = mode
     }
@@ -1562,15 +1500,7 @@ class PlayerConnection(
 
     override fun toggleShuffle() {
         if (deferUntilConnected { toggleShuffle() }) return
-        if (AndroidDeviceConnect.intercept(
-                DcPlaybackCommand(
-                    DcPlaybackAction.SHUFFLE,
-                    enabled = !_shuffleModeEnabled.value,
-                ),
-            )
-        ) {
-            return
-        }
+        if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         val service = musicService
         _shuffleModeEnabled.value =
             if (service != null) {
@@ -1681,8 +1611,7 @@ class PlayerConnection(
     ) {
         if (deferUntilConnected { addDownloadedAlbumToQueue(songs, downloadedSongIds, playNext) }) return
         val remotePlayback =
-            _castState.value.isConnected || AndroidListenTogetherManager.currentManager?.hasActiveOrPendingRoom == true ||
-                AndroidDeviceConnect.manager.remote.willStartRemotePlayback
+            _castState.value.isConnected || AndroidListenTogetherManager.currentManager?.hasActiveOrPendingRoom == true
         addToQueue(downloadedAlbumQueueSongs(songs, downloadedSongIds, remotePlayback), playNext)
     }
 
@@ -1700,13 +1629,6 @@ class PlayerConnection(
                     song
                 }
             }
-        val action = if (playNext) DcPlaybackAction.PLAY_NEXT else DcPlaybackAction.ADD
-        if (AndroidDeviceConnect.intercept(
-                DcPlaybackCommand(action, songs = preparedSongs, preventDuplicates = Settings.shared.preventDuplicateTracksInQueue),
-            )
-        ) {
-            return
-        }
         val service = musicService
         if (service == null) return
         if (service.player.currentSong.value == null) {
@@ -1764,36 +1686,10 @@ class PlayerConnection(
         expectedQueue: MusicQueueSnapshot = _queueSnapshot.value,
     ): QueueRemoval? {
         val player = musicService?.player ?: return null
-        val sync = AndroidDeviceConnect.manager.remote
         if (AndroidListenTogetherManager.isGuestPlaybackLocked || player.queueSnapshot() != expectedQueue) return null
         val previewQueue = MusicQueue().apply { restore(expectedQueue) }
         val removal = previewQueue.removeAt(indices) ?: return null
         val validIndices = removal.items.mapTo(mutableSetOf()) { it.index }
-        val after = previewQueue.snapshot()
-        if (AndroidDeviceConnect.intercept(
-                DcPlaybackCommand(DcPlaybackAction.REMOVE, indices = validIndices),
-                expectedQueue = expectedQueue,
-            )
-        ) {
-            queueUndo =
-                (
-                    queueUndo ?: QueueUndo(
-                        emptyList(),
-                        expectedQueue,
-                        expectedQueue,
-                        sync.state.value.sessionId,
-                        sync.queueRevision,
-                    )
-                ).append(
-                    removal,
-                    expectedQueue,
-                    after,
-                    sync.state.value.sessionId,
-                    sync.queueRevision,
-                    sync.queueRevision?.plus(1),
-                )
-            return removal
-        }
         val localRemoval = player.removeQueueItems(validIndices) ?: return null
         if (player.queueSnapshot().displayedItems.isEmpty()) musicService?.clearPersistedPlaybackState()
         queueUndo =
@@ -1810,23 +1706,10 @@ class PlayerConnection(
 
     override fun restoreQueueItems(removals: List<QueueRemoval>) {
         val player = musicService?.player ?: return
-        val sync = AndroidDeviceConnect.manager.remote
         val undo = queueUndo
         queueUndo = null
         if (undo == null || undo.removals != removals ||
-            !undo.isCurrent(player.queueSnapshot(), sync.state.value.sessionId, sync.queueRevision)
-        ) {
-            sync.reportError(DcSyncError.STALE_QUEUE)
-            return
-        }
-        if (sync.intercept(
-                DcPlaybackCommand(
-                    DcPlaybackAction.RESTORE_QUEUE,
-                    queue = undo.before,
-                    indices = undo.originalRemovalIndices(),
-                ),
-                expectedQueueRevision = undo.queueRevision,
-            )
+            !undo.isCurrent(player.queueSnapshot(), null, null)
         ) {
             return
         }
@@ -1843,18 +1726,6 @@ class PlayerConnection(
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         val player = musicService?.player ?: return
         if (player.queueSnapshot() != expectedQueue) return
-        if (AndroidDeviceConnect.intercept(
-                DcPlaybackCommand(
-                    DcPlaybackAction.MOVE,
-                    songs = listOfNotNull(updatedItem),
-                    index = from,
-                    toIndex = to,
-                ),
-                expectedQueue = expectedQueue,
-            )
-        ) {
-            return
-        }
         player.moveQueueItem(from, to, updatedItem)
     }
 
@@ -1868,19 +1739,6 @@ class PlayerConnection(
         val state = player.queueState.value
         val from = queueEntryIndex(state, fromEntryKey) ?: return false
         val to = queueEntryIndex(state, toEntryKey) ?: return false
-        val expectedQueue = player.queueSnapshot()
-        if (AndroidDeviceConnect.intercept(
-                DcPlaybackCommand(
-                    DcPlaybackAction.MOVE,
-                    songs = listOfNotNull(updatedItem),
-                    index = from,
-                    toIndex = to,
-                ),
-                expectedQueue = expectedQueue,
-            )
-        ) {
-            return true
-        }
         player.moveQueueItem(from, to, updatedItem)
         return true
     }
@@ -1892,14 +1750,7 @@ class PlayerConnection(
         if (entryKeys.size != entries.size || entryKeys.toSet() != entries.map { it.key }.toSet()) return false
         val indices = entries.withIndex().associate { it.value.key to it.index }
         val order = entryKeys.map(indices::getValue)
-        val expectedQueue = player.queueSnapshot()
-        if (!AndroidDeviceConnect.intercept(
-                DcPlaybackCommand(DcPlaybackAction.REORDER, order = order),
-                expectedQueue = expectedQueue,
-            )
-        ) {
-            player.reorderQueue(order)
-        }
+        player.reorderQueue(order)
         return true
     }
 
@@ -1929,7 +1780,7 @@ class PlayerConnection(
 
     fun stop() {
         val generation = reserveExplicitPlaybackGeneration()
-        if (AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.CLEAR))) return
+        if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         if (musicService == null && !bindingRequested) {
             previewJob?.cancel()
             _currentSong.value = null

@@ -1,6 +1,5 @@
 package com.metrolist.android.playback
 
-import com.metrolist.android.deviceconnect.AndroidDeviceConnect
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.shared.cast.CastDevice
 import com.metrolist.shared.model.SongItem
@@ -31,8 +30,7 @@ class AndroidPlaybackController(
         combine(
             connection.castState,
             AndroidListenTogetherManager.playbackRequired,
-            AndroidDeviceConnect.manager.remote.state,
-        ) { cast, inRoom, remote -> !cast.isConnected && !inRoom && remote.sessionId == null }
+        ) { cast, inRoom -> !cast.isConnected && !inRoom }
 
     private val baseState =
         combine(
