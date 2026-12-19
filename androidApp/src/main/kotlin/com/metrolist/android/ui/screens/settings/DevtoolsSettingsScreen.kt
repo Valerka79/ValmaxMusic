@@ -45,8 +45,6 @@ import com.metrolist.shared.generated.resources.cd_devtools
 import com.metrolist.shared.generated.resources.crash_logs
 import com.metrolist.shared.generated.resources.devtools_disable_message
 import com.metrolist.shared.generated.resources.devtools_disable_title
-import com.metrolist.shared.generated.resources.devtools_playback_benchmark_description
-import com.metrolist.shared.generated.resources.devtools_playback_benchmark_title
 import com.metrolist.shared.generated.resources.devtools_playback_client_automatic
 import com.metrolist.shared.generated.resources.devtools_playback_client_automatic_description
 import com.metrolist.shared.generated.resources.devtools_playback_client_legend
@@ -76,7 +74,6 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun DevtoolsSettingsScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToPlaybackBenchmark: () -> Unit,
 ) {
     val crashContext = LocalContext.current
     var showDisableConfirmation by remember { mutableStateOf(false) }
@@ -142,7 +139,6 @@ fun DevtoolsSettingsScreen(
             onTurnOff = { showDisableConfirmation = true },
         )
         PlaybackEventLogSection()
-        PlaybackBenchmarkEntry(onOpen = onNavigateToPlaybackBenchmark)
         ClientCapabilityLegend()
         ClientRadioGroup(
             title = stringResource(Res.string.devtools_playback_direct_clients),
@@ -205,23 +201,6 @@ private fun DevtoolsMasterCard(onTurnOff: () -> Unit) {
                     checked = true,
                     trailingContent = { ExpressiveSwitch(checked = true, onCheckedChange = null) },
                     onClick = onTurnOff,
-                ),
-            ),
-    )
-}
-
-@Composable
-private fun PlaybackBenchmarkEntry(onOpen: () -> Unit) {
-    Material3SettingsGroup(
-        horizontalPadding = 16.dp,
-        items =
-            listOf(
-                Material3SettingsItem(
-                    title = { Text(stringResource(Res.string.devtools_playback_benchmark_title)) },
-                    description = { Text(stringResource(Res.string.devtools_playback_benchmark_description)) },
-                    icon = MetrolistIcons.Default.Speed,
-                    trailingContent = { Icon(MetrolistIcons.Outlined.ChevronRight, contentDescription = null) },
-                    onClick = onOpen,
                 ),
             ),
     )

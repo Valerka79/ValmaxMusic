@@ -238,7 +238,6 @@ fun rememberMetrolistSettingsRegistry(
         SettingsTone.NEUTRAL,
     )
     customPage(
-        SettingsPageId.PLAYBACK_BENCHMARK,
         stringResource(Res.string.devtools_playback_benchmark_title),
         stringResource(Res.string.devtools_playback_benchmark_description),
         MetrolistIcons.Outlined.Settings,

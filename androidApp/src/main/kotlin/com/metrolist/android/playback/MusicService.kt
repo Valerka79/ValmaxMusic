@@ -132,7 +132,6 @@ import com.metrolist.shared.state.PodcastPlaybackProgress
 import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.state.SongMetadataState
 import com.metrolist.shared.utils.normalizePlaybackTempo
-import com.metrolist.shared.youtube.benchmark.PlaybackBenchmarkRunner
 import com.metrolist.shared.youtube.playback.AndroidPodcastResolver
 import com.metrolist.shared.youtube.playback.PlaybackEventKind
 import com.metrolist.shared.youtube.playback.PlaybackEventLog
@@ -325,7 +324,6 @@ class MusicService :
     private var foregroundStartCleanupJob: Job? = null
 
     @Volatile private var isDestroying = false
-    private val playbackBenchmark: PlaybackBenchmarkRunner by inject()
     private val youtubeResolver: StreamResolver by inject()
     private val streamResolver: StreamResolver by lazy { AndroidPodcastResolver(youtubeResolver, GlobalYouTube.innerTube, getKoin().get()) }
     private val tokenProvider: TokenProvider by inject()
@@ -861,7 +859,6 @@ class MusicService :
 
     internal fun onPlaybackCommand() {
         playbackCommandEvents.update { it + 1 }
-        playbackBenchmark.cancel()
         pauseOnMute.cancelResume()
     }
 
@@ -1766,7 +1763,6 @@ class MusicService :
         request: QueuePlaybackRequest,
         stagedShouldCommit: (() -> Boolean)? = null,
     ): Boolean {
-        playbackBenchmark.cancel()
         (media3Player as? MediaSessionPlayer)?.setTerminalError(null)
         transitions.cancelAndroidCrossfade()
         transitions.cancelNextTrackPreload()
@@ -2880,7 +2876,6 @@ class MusicService :
         startVideo: Boolean = false,
         castAutoplay: Boolean? = null,
     ) {
-        playbackBenchmark.cancel()
         queueCoordinator.playQueue(
             songs,
             startIndex,
@@ -2903,7 +2898,6 @@ class MusicService :
         startPlaying: Boolean,
         startVideo: Boolean,
     ) {
-        playbackBenchmark.cancel()
         queueCoordinator.playSongRadio(song, startPositionMs, startPlaying, startVideo)
     }
 
@@ -2941,7 +2935,6 @@ class MusicService :
         seed: SongItem,
         startPlaying: Boolean,
     ) {
-        playbackBenchmark.cancel()
         queueCoordinator.playMix(seed, startPlaying)
     }
 
@@ -3174,7 +3167,6 @@ class MusicService :
     override fun onTaskRemoved(rootIntent: Intent?) {
         // The lifetime observer retains loading and remote playback; Media3 stops non-playing sessions immediately.
         if (!::player.isInitialized) return
-        playbackBenchmark.cancel()
         saveFinalPlaybackState()
         flushPodcastProgress()
         taskRemoved.value = true
@@ -3191,7 +3183,6 @@ class MusicService :
         }
         try {
             if (::audioManager.isInitialized) audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
-            playbackBenchmark.cancel()
             releasePlaybackState()
         } finally {
             compatSessionToken.value = null
@@ -3348,20 +3339,6 @@ class MusicService :
             }
             Timber.tag(TAG).d("Media controller disconnected")
             super.onDisconnected(session, controller)
-        }
-
-        @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-        override fun onPlayerCommandRequest(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            playerCommand: Int,
-        ): Int {
-            if (playerCommand in
-                setOf(Player.COMMAND_PLAY_PAUSE, Player.COMMAND_STOP, Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS)
-            ) {
-                playbackBenchmark.cancel()
-            }
-            return super.onPlayerCommandRequest(session, controller, playerCommand)
         }
 
         override fun onSetRating(

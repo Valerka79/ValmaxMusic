@@ -55,7 +55,6 @@ import com.metrolist.android.ui.screens.settings.AndroidAboutScreen
 import com.metrolist.android.ui.screens.settings.AndroidAutoScreen
 import com.metrolist.android.ui.screens.settings.BackupRestoreScreen
 import com.metrolist.android.ui.screens.settings.DevtoolsSettingsScreen
-import com.metrolist.android.ui.screens.settings.PlaybackBenchmarkSettingsScreen
 import com.metrolist.android.ui.screens.settings.StorageSettingsScreen
 import com.metrolist.android.ui.screens.settings.UpdateDetailsScreen
 import com.metrolist.android.ui.screens.settings.UpdatesScreen
@@ -369,7 +368,6 @@ fun SettingsScreen(
             add(SettingsPageId.SUPPORTED_LINKS)
             if (SharedPreferences.shared.devtoolsUnlocked) {
                 add(SettingsPageId.DEVTOOLS)
-                add(SettingsPageId.PLAYBACK_BENCHMARK)
             }
             add(SettingsPageId.ANDROID_AUTO)
         }
@@ -552,11 +550,7 @@ fun SettingsScreen(
                                 }
 
                                 SettingsPageId.DEVTOOLS -> {
-                                    DevtoolsSettingsScreen(onBack) { onNavigate(SettingsPageId.PLAYBACK_BENCHMARK) }
-                                }
-
-                                SettingsPageId.PLAYBACK_BENCHMARK -> {
-                                    PlaybackBenchmarkSettingsScreen(onNavigateBack = onBack)
+                                    DevtoolsSettingsScreen(onBack)
                                 }
 
                                 else -> {

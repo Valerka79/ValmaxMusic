@@ -210,7 +210,6 @@ import com.metrolist.android.ui.screens.settings.AndroidAutoScreen
 import com.metrolist.android.ui.screens.settings.AndroidWrappedScreen
 import com.metrolist.android.ui.screens.settings.BackupRestoreScreen
 import com.metrolist.android.ui.screens.settings.DevtoolsSettingsScreen
-import com.metrolist.android.ui.screens.settings.PlaybackBenchmarkSettingsScreen
 import com.metrolist.android.ui.screens.settings.PlaylistImportScreen
 import com.metrolist.android.ui.screens.settings.ReleaseNotesSheet
 import com.metrolist.android.ui.screens.settings.StatsDetailScreen
@@ -2685,11 +2684,10 @@ fun getEntryProvider(
         entry<Screen.Devtools>(metadata = navTabMetadata) {
             DevtoolsSettingsScreen(
                 onNavigateBack = { navigator.goBack() },
-                onNavigateToPlaybackBenchmark = { navigator.navigate(Screen.PlaybackBenchmark) },
             )
         }
         entry<Screen.PlaybackBenchmark>(metadata = navTabMetadata) {
-            PlaybackBenchmarkSettingsScreen(onNavigateBack = { navigator.goBack() })
+            LaunchedEffect(Unit) { navigator.goBack() } // Old saved route.
         }
 
         entry<Screen.Downloads>(metadata = navTabMetadata) {
