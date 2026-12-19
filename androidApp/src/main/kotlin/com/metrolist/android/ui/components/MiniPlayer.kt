@@ -109,7 +109,6 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
-import com.metrolist.android.LocalListenTogetherManager
 import com.metrolist.android.LocalPlaylistAdder
 import com.metrolist.android.playback.LocalPlayerConnection
 import com.metrolist.android.ui.player.MusicVideoSurface
@@ -129,7 +128,6 @@ import com.metrolist.shared.generated.resources.previous
 import com.metrolist.shared.generated.resources.subscribed_to_artist
 import com.metrolist.shared.generated.resources.unknown_artist
 import com.metrolist.shared.generated.resources.unmute
-import com.metrolist.shared.listentogether.ListenTogetherRoomRole
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.isLive
 import com.metrolist.shared.model.previewThumbnailUrl
@@ -199,12 +197,7 @@ fun MiniPlayer(
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
     val isPlaying by playerConnection.isPlaying.collectAsState(initial = false)
     val volume by playerConnection.volume.collectAsState(initial = 1f)
-    val listenTogetherManager = LocalListenTogetherManager.current
-    val listenTogetherRole by listenTogetherManager?.role?.collectAsState()
-        ?: remember { mutableStateOf(ListenTogetherRoomRole.NONE) }
-    val isInListenTogetherRoom by listenTogetherManager?.isInRoom?.collectAsState()
-        ?: remember { mutableStateOf(false) }
-    val isListenTogetherGuest = isInListenTogetherRoom && listenTogetherRole == ListenTogetherRoomRole.GUEST
+    val isListenTogetherGuest = false
     val isMuted = volume <= 0.01f
     val isPlaybackLoading by playerConnection.isPlaybackLoading.collectAsState(initial = false)
     val playbackResource by playerConnection.currentPlaybackResource.collectAsState(initial = null)

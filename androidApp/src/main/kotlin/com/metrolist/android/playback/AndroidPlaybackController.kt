@@ -1,6 +1,5 @@
 package com.metrolist.android.playback
 
-import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.shared.cast.CastDevice
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.indexOfPlaylistOccurrence
@@ -13,6 +12,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 class AndroidPlaybackController(
@@ -27,10 +27,7 @@ class AndroidPlaybackController(
     override fun reserveExplicitPlaybackGeneration(): Long = connection.reserveExplicitPlaybackGeneration()
 
     override val wrappedSoundtrackAllowed =
-        combine(
-            connection.castState,
-            AndroidListenTogetherManager.playbackRequired,
-        ) { cast, inRoom -> !cast.isConnected && !inRoom }
+        connection.castState.map { !it.isConnected }
 
     private val baseState =
         combine(

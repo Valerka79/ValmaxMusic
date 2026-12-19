@@ -910,7 +910,6 @@ fun PlayerScreen(
     onClose: () -> Unit = {},
     onNavigateToAlbum: (String) -> Unit = {},
     onNavigateToArtist: (String) -> Unit = {},
-    onNavigateToListenTogether: () -> Unit = {},
     onNavigateToIntegrations: () -> Unit = {},
     onOpenLyricsSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -3347,10 +3346,6 @@ fun PlayerScreen(
                                                                 queueSheetState.collapseSoft()
                                                                 onNavigateToArtist(artistId)
                                                             },
-                                                            onNavigateToListenTogether = {
-                                                                queueSheetState.collapseSoft()
-                                                                onNavigateToListenTogether()
-                                                            },
                                                             modifier = Modifier.fillMaxWidth().weight(1f).then(queueFocusModifier),
                                                             nestedScrollConnection =
                                                                 queueSheetState.preUpPostDownNestedScrollConnection,
@@ -3434,10 +3429,6 @@ fun PlayerScreen(
                                                         queueSheetState.collapseSoft()
                                                         onNavigateToArtist(artistId)
                                                     },
-                                                    onNavigateToListenTogether = {
-                                                        queueSheetState.collapseSoft()
-                                                        onNavigateToListenTogether()
-                                                    },
                                                     modifier = Modifier.fillMaxWidth().weight(1f).then(queueFocusModifier),
                                                     nestedScrollConnection = queueSheetState.preUpPostDownNestedScrollConnection,
                                                     backHandlerEnabled = isPlayerBackHandlerEnabled,
@@ -3459,7 +3450,6 @@ fun PlayerScreen(
                                     onDismiss = { showPlayerMenu = false },
                                     onNavigateToAlbum = onNavigateToAlbum,
                                     onNavigateToArtist = onNavigateToArtist,
-                                    onNavigateToListenTogether = onNavigateToListenTogether,
                                     onShowSongDetails = {
                                         showPlayerMenu = false
                                         showSongDetails = true

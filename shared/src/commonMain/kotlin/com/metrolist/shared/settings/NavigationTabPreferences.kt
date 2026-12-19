@@ -77,14 +77,13 @@ fun Settings.desktopSidebarNavItems(): List<NavItem> =
         sidebarNavItems.split(",").map { item ->
             val parts = item.split(":")
             NavItem(parts[0], parts[1].toBoolean())
-        }
+        }.filterNot { it.id == NavigationId.LISTEN_TOGETHER }
     } catch (_: Exception) {
         listOf(
             NavItem(NavigationId.HOME),
             NavItem(NavigationId.LIBRARY),
             NavItem(NavigationId.HISTORY),
             NavItem(NavigationId.STATISTICS),
-            NavItem(NavigationId.LISTEN_TOGETHER),
         )
     }
 

@@ -31,7 +31,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
-import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.cast.castVolumePercent
 import com.metrolist.shared.model.SongItem
@@ -335,8 +334,8 @@ class MediaSessionPlayer(
     private val musicPlayer: AndroidPlaybackPlayer,
     private val repeatMode: MutableStateFlow<Int>,
     private val shuffleModeEnabled: MutableStateFlow<Boolean> = MutableStateFlow(musicPlayer.isShuffleEnabled),
-    private val isPlaybackLockedProvider: () -> Boolean = { AndroidListenTogetherManager.isGuestPlaybackLocked },
-    private val isPlaybackLockedFlow: StateFlow<Boolean> = AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
+    private val isPlaybackLockedProvider: () -> Boolean = { false },
+    private val isPlaybackLockedFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val remotePlaybackState: StateFlow<CastState>? = null,
     private val onRemotePlaybackChange: (Boolean) -> Unit = {},
     private val onRemoteStop: () -> Unit = {},
@@ -666,7 +665,6 @@ class MediaSessionPlayer(
         positionMs: Long,
         source: PlaybackSeekSource = PlaybackSeekSource("media_session", mapOf("command" to "seek_to")),
         cancelPendingSelections: Boolean = true,
-        publishToRoom: Boolean = false,
     ) {
         if (isPlaybackLockedProvider()) return
         if (mediaItemIndex !in 0 until mediaItemCount) return
@@ -685,7 +683,6 @@ class MediaSessionPlayer(
             onLocalSeek(position)
             musicPlayer.seekTo(position, source)
         }
-        if (publishToRoom && !selecting) AndroidListenTogetherManager.currentManager?.sendSeek(position)
     }
 
     private fun publishPlaybackState() {
@@ -983,7 +980,7 @@ class MediaSessionPlayer(
             !mediaItem && song.canSeekPodcast(Settings.shared.podcastSeekOnSkip, musicPlayer.currentPlaybackResource.value?.isLive == true)
         if (!podcast) podcastPresses.reset()
         if (podcast && song != null && podcastPresses.shouldSeek(song.id, forward)) {
-            seekByIncrement(forward, publishToRoom = true)
+            seekByIncrement(forward)
             return
         }
         if (podcast && !forward) {
@@ -1506,7 +1503,6 @@ class MediaSessionPlayer(
 
     private fun seekByIncrement(
         forward: Boolean,
-        publishToRoom: Boolean = false,
     ) {
         val target =
             if (forward) {
@@ -1519,7 +1515,6 @@ class MediaSessionPlayer(
             getCurrentMediaItemIndex(),
             target,
             PlaybackSeekSource("media_session", mapOf("command" to if (forward) "seek_forward" else "seek_back")),
-            publishToRoom = publishToRoom,
         )
     }
 

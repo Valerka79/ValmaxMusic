@@ -673,10 +673,6 @@
         </service>
 
         <receiver
-            android:name="com.metrolist.android.listentogether.ListenTogetherNotificationReceiver"
-            android:exported="false" />
-
-        <receiver
             android:name="com.metrolist.android.playback.ValmaxBootReceiver"
             android:enabled="true"
             android:exported="false">

@@ -130,6 +130,26 @@ private val retiredDeviceConnectSettingsKeys =
         "deviceConnectServerPort",
     )
 
+private val retiredListenTogetherSettingsKeys =
+    setOf(
+        "listenTogetherEnabled",
+        "listenTogetherDesktopSession",
+        "listenTogetherUsername",
+        "listenTogetherServerUrl",
+        "listenTogetherCustomServers",
+        "listenTogetherServerMetadata",
+        "listenTogetherAutoApproveJoinRequests",
+        "listenTogetherAutoApproveSongSuggestions",
+        "listenTogetherSyncHostVolume",
+        "listenTogetherBlockedUsers",
+        "listenTogetherPairedRoomCode",
+        "listenTogetherAutoJoinPairedRoom",
+        "listenTogetherAutoApproval",
+        "listenTogetherAutoApproveSuggestions",
+        "listenTogetherSyncVolume",
+        "listenTogetherActionPlacement",
+    )
+
 internal val removedLegacyKeys =
     setOf(
         "hidePlayerThumbnail",
@@ -155,7 +175,7 @@ internal val removedLegacyKeys =
         "deviceConnectRequireApproval",
         "deviceConnectLastUsedDeviceId",
         "pureBlack",
-    ) + removedPlayerSettingsKeys + removedArtworkSettingsKeys + removedUnusedSettingsKeys + retiredLastFmSettingsKeys + retiredCarLightsSettingsKeys + retiredDeviceConnectSettingsKeys
+    ) + removedPlayerSettingsKeys + removedArtworkSettingsKeys + removedUnusedSettingsKeys + retiredLastFmSettingsKeys + retiredCarLightsSettingsKeys + retiredDeviceConnectSettingsKeys + retiredListenTogetherSettingsKeys
 
 internal val legacyAliases =
     linkedMapOf(
@@ -171,9 +191,6 @@ internal val legacyAliases =
         "discordRPCEnable" to "enableDiscordIntegration",
         "discordButton1Label" to "discordButton1Text",
         "discordButton2Label" to "discordButton2Text",
-        "listenTogetherAutoApproval" to "listenTogetherAutoApproveJoinRequests",
-        "listenTogetherAutoApproveSuggestions" to "listenTogetherAutoApproveSongSuggestions",
-        "listenTogetherSyncVolume" to "listenTogetherSyncHostVolume",
         "lastUpdateCheckTime" to "lastUpdateCheckTimestamp",
         "aiProvider" to "lyricsAiProvider",
         "openRouterBaseUrl" to "lyricsAiBaseUrl",
@@ -302,9 +319,6 @@ private val booleanKeys =
         "discordButton1Enabled",
         "discordButton2Enabled",
         "systemInDarkTheme",
-        "listenTogetherAutoApproveJoinRequests",
-        "listenTogetherAutoApproveSongSuggestions",
-        "listenTogetherSyncHostVolume",
         "deviceConnectEnabled",
         "swipeThumbnail",
         "swipeToSong",
@@ -356,6 +370,7 @@ internal fun migrateLegacySettings(settings: MultiplatformSettings) {
     retiredLastFmSettingsKeys.forEach(settings::remove)
     retiredCarLightsSettingsKeys.forEach(settings::remove)
     retiredDeviceConnectSettingsKeys.forEach(settings::remove)
+    retiredListenTogetherSettingsKeys.forEach(settings::remove)
     // Earlier migrations could mark the store complete with legacy enum names still present.
     enumTypes.keys.forEach { key ->
         val raw = settings.readStringOrNull(key) ?: return@forEach

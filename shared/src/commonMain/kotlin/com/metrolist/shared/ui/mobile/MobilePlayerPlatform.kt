@@ -21,15 +21,12 @@ import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.KIND_DOWNLOAD
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.cast_keep_app_open
-import com.metrolist.shared.generated.resources.listen_together
 import com.metrolist.shared.generated.resources.playback_pitch
 import com.metrolist.shared.generated.resources.playback_speed
 import com.metrolist.shared.generated.resources.remove_from_queue
 import com.metrolist.shared.generated.resources.sleep_timer
 import com.metrolist.shared.generated.resources.tempo_and_pitch
 import com.metrolist.shared.generated.resources.unavailable
-import com.metrolist.shared.listentogether.ListenTogetherManager
-import com.metrolist.shared.listentogether.ListenTogetherRoomRole
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.LocalPlayerSession
 import com.metrolist.shared.settings.BlockedContent
@@ -51,7 +48,6 @@ import com.metrolist.shared.ui.menu.LyricsMenu
 import com.metrolist.shared.ui.menu.MediaDownloadState
 import com.metrolist.shared.ui.menu.MediaMenuSheet
 import com.metrolist.shared.ui.menu.equalizerMenuAction
-import com.metrolist.shared.ui.menu.listenTogetherMenuAction
 import com.metrolist.shared.ui.menu.rememberDeleteUploadAction
 import com.metrolist.shared.ui.menu.songMediaMenuModel
 import com.metrolist.shared.ui.menu.tempoPitchMenuAction
@@ -70,7 +66,6 @@ internal class MobilePlayerPlatform(
     private val onDownloadSongs: (List<SongItem>) -> Unit,
     private val onRemoveDownloads: (List<String>) -> Unit,
     private val onAddToPlaylist: (List<SongItem>) -> Unit,
-    private val listenTogether: ListenTogetherManager,
     private val touchExplorationEnabled: Boolean,
     private val shareLyrics: @Composable (PlayerViewModel) -> ((String) -> Unit)?,
     supportsCasting: Boolean,
@@ -80,13 +75,6 @@ internal class MobilePlayerPlatform(
 
     override val supportsVideoPlayback = true
     override val supportsCasting = supportsCasting
-
-    @Composable
-    override fun isListenTogetherGuest(): Boolean {
-        val inRoom by listenTogether.isInRoom.collectAsState()
-        val role by listenTogether.role.collectAsState()
-        return inRoom && role == ListenTogetherRoomRole.GUEST
-    }
 
     @Composable
     override fun isTouchExplorationEnabled() = touchExplorationEnabled
@@ -148,7 +136,6 @@ internal class MobilePlayerPlatform(
         onDismiss: () -> Unit,
         onNavigateToAlbum: (String) -> Unit,
         onNavigateToArtist: (String) -> Unit,
-        onNavigateToListenTogether: () -> Unit,
         onShowSongDetails: () -> Unit,
         extraActions: List<PlayerMenuAction>,
     ) {
@@ -157,10 +144,8 @@ internal class MobilePlayerPlatform(
         val deleteUploadAction = rememberDeleteUploadAction(song, database, onDismiss)
         val isDownloaded = song.id in downloadedSongIds()
         val playerSession = LocalPlayerSession.current
-        val isGuest = isListenTogetherGuest()
         val controller = LocalPlaybackController.current
         val playbackState by controller.state.collectAsState()
-        val inRoom by listenTogether.isInRoom.collectAsState()
         val scope = rememberCoroutineScope()
         val menuSheetState = rememberModalSheetState()
         var showEqualizer by remember { mutableStateOf(false) }
@@ -186,7 +171,7 @@ internal class MobilePlayerPlatform(
                                 pitch = playbackState.playbackPitch,
                                 onSpeedChange = controller::setPlaybackSpeed,
                                 onPitchChange = if (playbackState.isPitchProcessingAvailable) controller::setPlaybackPitch else null,
-                                speedEnabled = !inRoom,
+                                speedEnabled = true,
                                 varispeed = Settings.shared.varispeed,
                                 onDone = onBack,
                             )
@@ -214,7 +199,7 @@ internal class MobilePlayerPlatform(
                             pitch = playbackState.playbackPitch,
                             onSpeedChange = controller::setPlaybackSpeed,
                             onPitchChange = if (playbackState.isPitchProcessingAvailable) controller::setPlaybackPitch else null,
-                            speedEnabled = !inRoom,
+                            speedEnabled = true,
                             varispeed = Settings.shared.varispeed,
                             onDone = {
                                 showTempoPitch = false
@@ -227,11 +212,7 @@ internal class MobilePlayerPlatform(
             )
         }
         var showSleepTimer by remember { mutableStateOf(false) }
-        val canUseSleepTimer = !isGuest
-        LaunchedEffect(canUseSleepTimer) {
-            if (!canUseSleepTimer) showSleepTimer = false
-        }
-        if (playerSession != null && canUseSleepTimer) {
+        if (playerSession != null) {
             PopupVisibility(visible = showSleepTimer) {
                 val timerState by playerSession.sleepTimerState.collectAsState()
                 SleepTimerDialog(
@@ -256,8 +237,6 @@ internal class MobilePlayerPlatform(
                     deleteUploadAction = deleteUploadAction,
                     isLiked = uiState.isLiked,
                     isDisliked = SongLikeState.isDislikedAsState(song.id),
-                    isGuest = isGuest,
-                    onSuggestToHost = { listenTogether.suggestTrack(song) },
                     onDismiss = onDismiss,
                     onLike = viewModel::toggleLike,
                     onDislike = playerSession?.let { { it.toggleDislike(song) } },
@@ -287,21 +266,13 @@ internal class MobilePlayerPlatform(
                                     showDescription = false,
                                 ),
                                 tempoPitchMenuAction(varispeed = Settings.shared.varispeed) { showTempoPitch = true },
-                                playerSession?.takeIf { canUseSleepTimer }?.let {
+                                playerSession?.let {
                                     PlayerMenuAction(
                                         icon = MetrolistIcons.Outlined.Bedtime,
                                         title = stringResource(Res.string.sleep_timer),
                                         onClick = { showSleepTimer = true },
                                     )
                                 },
-                                PlayerMenuAction(
-                                    icon = MetrolistIcons.Outlined.Group,
-                                    title = stringResource(Res.string.listen_together),
-                                    onClick = {
-                                        onDismiss()
-                                        onNavigateToListenTogether()
-                                    },
-                                ).takeIf { Settings.shared.listenTogetherEnabled },
                             ),
                 ),
         )
@@ -442,7 +413,6 @@ internal class MobilePlayerPlatform(
         onShare: () -> Unit,
         onAltShare: (() -> Unit)?,
         onDownload: () -> Unit,
-        onNavigateToListenTogether: () -> Unit,
     ) {
         val isDownloaded = song.id in downloadedSongIds()
         val playerSession = LocalPlayerSession.current
@@ -463,8 +433,6 @@ internal class MobilePlayerPlatform(
                     deleteUploadAction = rememberDeleteUploadAction(song, database, onDismiss),
                     onDismiss = onDismiss,
                     isLiked = isLiked,
-                    isGuest = isListenTogetherGuest(),
-                    onSuggestToHost = { listenTogether.suggestTrack(song) },
                     isDisliked = SongLikeState.isDislikedAsState(song.id),
                     onLike = onLike,
                     onDislike = playerSession?.let { { it.toggleDislike(song) } },
@@ -486,16 +454,10 @@ internal class MobilePlayerPlatform(
                         onDismiss()
                         onAddToPlaylist(listOf(song))
                     },
-                    additionalActions = listOfNotNull(listenTogetherMenuAction(onDismiss, onNavigateToListenTogether)),
                 ),
         )
     }
 
     private fun downloadState(isDownloaded: Boolean) =
         if (isDownloaded) MediaDownloadState.DOWNLOADED else MediaDownloadState.NOT_DOWNLOADED
-
-    override fun prepareListenTogetherQueueImport(
-        title: String,
-        songs: List<SongItem>,
-    ) = listenTogether.prepareQueueImport(title, songs)
 }

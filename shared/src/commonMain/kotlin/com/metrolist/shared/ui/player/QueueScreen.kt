@@ -1692,7 +1692,6 @@ fun QueueScreen(
     onShowSleepTimer: () -> Unit = {},
     onNavigateToAlbum: (String) -> Unit = {},
     onNavigateToArtist: (String) -> Unit = {},
-    onNavigateToListenTogether: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: PlayerViewModel,
     session: QueueSession = rememberQueueSession(viewModel),
@@ -2029,10 +2028,6 @@ fun QueueScreen(
                     },
                     onDownload = {
                         downloadQueueSongs(setOf(menuEntryKey))
-                    },
-                    onNavigateToListenTogether = {
-                        platform.prepareListenTogetherQueueImport(song.title, listOf(song))
-                        onNavigateToListenTogether()
                     },
                 )
             }

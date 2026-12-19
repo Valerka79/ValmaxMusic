@@ -11,6 +11,39 @@ import com.russhwolf.settings.Settings as KmpSettings
 class PortableSettingsTest {
 
     @Test
+    fun retiredListenTogetherSettingsDoNotBreakBackupRestore() {
+        val backing = FakeSettings()
+        backing.putString("listenTogetherDesktopSession", "old-session")
+        backing.putBoolean("listenTogetherEnabled", true)
+        val settings = Settings(backing)
+        val legacy = listOf(
+            PortableSetting("listenTogetherEnabled", SettingType.BOOLEAN, "true"),
+            PortableSetting("listenTogetherDesktopSession", SettingType.STRING, "old-value"),
+            PortableSetting("listenTogetherUsername", SettingType.STRING, "old-value"),
+            PortableSetting("listenTogetherServerUrl", SettingType.STRING, "old-value"),
+            PortableSetting("listenTogetherCustomServers", SettingType.STRING, "old-value"),
+            PortableSetting("listenTogetherServerMetadata", SettingType.STRING, "old-value"),
+            PortableSetting("listenTogetherAutoApproveJoinRequests", SettingType.BOOLEAN, "true"),
+            PortableSetting("listenTogetherAutoApproveSongSuggestions", SettingType.BOOLEAN, "true"),
+            PortableSetting("listenTogetherSyncHostVolume", SettingType.BOOLEAN, "true"),
+            PortableSetting("listenTogetherBlockedUsers", SettingType.STRING, "old-value"),
+            PortableSetting("listenTogetherPairedRoomCode", SettingType.STRING, "old-value"),
+            PortableSetting("listenTogetherAutoJoinPairedRoom", SettingType.BOOLEAN, "true"),
+            PortableSetting("listenTogetherAutoApproval", SettingType.BOOLEAN, "true"),
+            PortableSetting("listenTogetherAutoApproveSuggestions", SettingType.BOOLEAN, "true"),
+            PortableSetting("listenTogetherSyncVolume", SettingType.BOOLEAN, "true"),
+
+        )
+        settings.importBackupSettings(
+            PortableSettings(entries = legacy + PortableSetting("innerTubeCookie", SettingType.STRING, "youtube-cookie")),
+        )
+        assertEquals("youtube-cookie", settings.innerTubeCookie)
+        assertTrue(legacy.none { backing.hasKey(it.key) })
+        assertTrue(settings.exportBackupSettings().entries.none { it.key.startsWith("listenTogether") })
+    }
+
+
+    @Test
     fun retiredDeviceConnectSettingsDoNotBreakBackupRestore() {
         val backing = FakeSettings()
         backing.putBoolean("deviceConnectEnabled", true)
@@ -157,7 +190,6 @@ class PortableSettingsTest {
                 lyricsAiApiKey = "ai-key"
                 lyricsOpenRouterOAuthSession = "pending-verifier"
                 lyricsDeepLApiKey = "deepl-key"
-                listenTogetherDesktopSession = "listen-together-session"
             }
         val backup = source.exportBackupSettings()
         val exportedKeys = backup.entries.mapTo(mutableSetOf()) { it.key }
@@ -175,7 +207,6 @@ class PortableSettingsTest {
                 "accountThumbnail",
                 "lyricsAiApiKey",
                 "lyricsDeepLApiKey",
-                "listenTogetherDesktopSession",
             ).all(exportedKeys::contains),
         )
 
@@ -188,7 +219,6 @@ class PortableSettingsTest {
 
         assertEquals("youtube-cookie", restored.innerTubeCookie)
         assertEquals("Account", restored.accountName)
-        assertEquals("listen-together-session", restored.listenTogetherDesktopSession)
     }
 
     @Test
@@ -557,7 +587,7 @@ class PortableSettingsTest {
         assertFalse(portable.entries.any { it.key == "newPlayerDesign" })
         assertTrue(portable.entries.any { it.key == "crossfadeDuration" && it.value == "3.5" })
         assertTrue(portable.entries.any { it.key == "innerTubeCookie" && it.value == "secret-cookie" })
-        assertTrue(portable.entries.any { it.key == "listenTogetherUsername" && it.value == "private-user" })
+        assertFalse(portable.entries.any { it.key == "listenTogetherUsername" })
     }
 
     @Test

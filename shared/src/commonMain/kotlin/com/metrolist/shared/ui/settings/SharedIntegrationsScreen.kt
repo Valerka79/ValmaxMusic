@@ -42,15 +42,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.*
-import com.metrolist.shared.listentogether.ListenTogetherManager
 import com.metrolist.shared.remoteapi.remoteApiSupported
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTube
 import com.metrolist.shared.ui.components.AlertDialog
 import com.metrolist.shared.ui.components.PopupContent
 import com.metrolist.shared.ui.icons.MetrolistIcons
-import com.metrolist.shared.ui.mobile.MobileListenTogetherScreen
-import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -59,8 +56,6 @@ data class SharedIntegrationsHost(
     val onClose: () -> Unit,
     val bottomContentPadding: Dp = 0.dp,
     val initialPage: SettingsPageId? = null,
-    val listenTogetherManager: ListenTogetherManager? = null,
-    val onOpenListenTogether: (() -> Unit)? = null,
     val onOpenUrl: (String) -> Unit = {},
     val onCopyText: (String, String) -> Unit = { _, _ -> },
     /** Copies a secret. Hosts that can mark clipboard content as sensitive do so; others copy it as normal text. */
@@ -78,20 +73,6 @@ fun SharedIntegrationsScreen(
     modifier: Modifier = Modifier,
 ) {
 
-    var showListenTogether by remember { mutableStateOf(host.initialPage == SettingsPageId.LISTEN_TOGETHER) }
-    if (showListenTogether && host.listenTogetherManager != null) {
-        NavigationBackHandler(onBack = { showListenTogether = false })
-        MobileListenTogetherScreen(
-            manager = host.listenTogetherManager,
-            onBack = { showListenTogether = false },
-            onCopyText = host.onCopyText,
-            onShareText = host.onShareText,
-            onMessage = host.onMessage,
-            bottomInset = host.bottomContentPadding,
-            initialSettings = true,
-        )
-        return
-    }
 
     val settingsHost =
         SharedSettingsHost(
@@ -99,15 +80,8 @@ fun SharedIntegrationsScreen(
             onClose = host.onClose,
             title = stringResource(Res.string.integrations),
             bottomContentPadding = host.bottomContentPadding,
-            initialPage = host.initialPage?.takeUnless { it == SettingsPageId.LISTEN_TOGETHER },
+            initialPage = host.initialPage,
             singlePane = true,
-            externalPages = setOf(SettingsPageId.LISTEN_TOGETHER),
-            onOpenPage = { page ->
-                when (page) {
-                    SettingsPageId.LISTEN_TOGETHER -> host.onOpenListenTogether?.invoke() ?: run { showListenTogether = true }
-                    else -> Unit
-                }
-            },
         )
 
     SharedSettingsRegistryScreen(
@@ -127,39 +101,14 @@ private fun buildIntegrationsRegistry(
     host: SharedIntegrationsHost,
     @Suppress("UNUSED_PARAMETER") revision: Int,
 ): SettingsUiRegistry {
-    val settings = Settings.shared
     val builder = SettingsUiRegistryBuilder()
     if (remoteApiSupported) {
         builder.remoteApiPage(host.onCopyText, host.onCopySensitiveText, host.onRequestLocalNetworkAccess, host.onMessage)
-    }
-    if (host.listenTogetherManager != null || host.onOpenListenTogether != null) {
-        builder.customPage(
-            SettingsPageId.LISTEN_TOGETHER,
-            stringResource(Res.string.listen_together),
-            settingsPageSubtitle(
-                stringResource(Res.string.settings_listen_together_overview),
-                integrationStatus(settings.listenTogetherEnabled, settings.listenTogetherUsername, requiresAccount = true),
-            ),
-            MetrolistIcons.Outlined.Headphones,
-            SettingsTone.BLUE,
-            searchTerms =
-                listOf(
-                    stringResource(Res.string.listen_together_description),
-                    stringResource(Res.string.username),
-                    stringResource(Res.string.listen_together_server),
-                    stringResource(Res.string.listen_together_blocked_users),
-                    stringResource(Res.string.listen_together_auto_approval_joins),
-                    stringResource(Res.string.listen_together_auto_approval_suggestions),
-                    stringResource(Res.string.listen_together_sync_volume),
-                    stringResource(Res.string.server_logs),
-                ),
-        )
     }
     builder.rootGroup(
         stringResource(Res.string.integrations),
         *listOfNotNull(
             SettingsPageId.REMOTE_API.takeIf { remoteApiSupported },
-            SettingsPageId.LISTEN_TOGETHER.takeIf { host.listenTogetherManager != null || host.onOpenListenTogether != null },
         ).toTypedArray(),
     )
     return builder.build()

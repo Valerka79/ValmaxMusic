@@ -3,7 +3,6 @@ package com.metrolist.android.playback
 import android.os.SystemClock
 import androidx.compose.runtime.snapshotFlow
 import androidx.media3.common.Player
-import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.shared.api.musicvideo.CounterpartPositionMap
 import com.metrolist.shared.api.musicvideo.MusicTrackResult
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
@@ -237,9 +236,6 @@ internal class AndroidVideoModeController(
 
     fun toggleVideoMode() {
         if (!Settings.shared.musicVideoPlaybackEnabled || _isVideoModeResolving.value) return
-        if (AndroidListenTogetherManager.isGuestPlaybackLocked) {
-            return
-        }
         player.currentSong.value ?: return
         setVideoMode(!_isVideoViewerVisible.value)
     }
@@ -430,8 +426,7 @@ internal class AndroidVideoModeController(
                     }
                     fun canCommit(): Boolean =
                         (!wantVideo || Settings.shared.musicVideoPlaybackEnabled) &&
-                            isCurrentVideoModeTarget(target, generation) &&
-                            (playbackSong.id == sourceSong.id || !AndroidListenTogetherManager.isGuestPlaybackLocked)
+                            isCurrentVideoModeTarget(target, generation)
 
                     if (!canCommit()) return@launch
                     val result = fetchPlaybackResource(playbackSong, wantVideo)

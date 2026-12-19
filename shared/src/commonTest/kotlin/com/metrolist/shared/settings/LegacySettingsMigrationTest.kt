@@ -545,9 +545,9 @@ class LegacySettingsMigrationTest {
         assertTrue(backing.getBoolean("enableDiscordIntegration", false))
         assertEquals("Open", backing.getString("discordButton1Text", ""))
         assertEquals("Visit", backing.getString("discordButton2Text", ""))
-        assertTrue(settings.listenTogetherAutoApproveJoinRequests)
-        assertFalse(settings.listenTogetherAutoApproveSongSuggestions)
-        assertFalse(settings.listenTogetherSyncHostVolume)
+        assertFalse(backing.hasKey("listenTogetherAutoApproval"))
+        assertFalse(backing.hasKey("listenTogetherAutoApproveSuggestions"))
+        assertFalse(backing.hasKey("listenTogetherSyncVolume"))
         assertEquals(123L, settings.lastUpdateCheckTimestamp)
         assertEquals("OpenAI", settings.lyricsAiProvider)
         assertEquals("https://example.test", settings.lyricsAiBaseUrl)
@@ -709,7 +709,7 @@ class LegacySettingsMigrationTest {
         assertEquals(0.5f, backing.getFloat("swipeSensitivity", 0f))
         assertTrue(backing.getBoolean("autoLoadMore", false))
         assertFalse(backing.hasKey("lastFmSession"))
-        assertEquals("pairing-code", backing.getString("listenTogetherPairedRoomCode", ""))
+        assertFalse(backing.hasKey("listenTogetherPairedRoomCode"))
         assertEquals("preserved", backing.getString("unrelated", ""))
     }
 
