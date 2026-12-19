@@ -500,12 +500,6 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                         checked = settings.forceBottomNavBar,
                         description = stringResource(Res.string.settings_bottom_navigation_summary),
                     ) { settings.forceBottomNavBar = it }
-                    switch(
-                        id = "voiceSearch",
-                        title = stringResource(Res.string.voice_search),
-                        description = stringResource(Res.string.voice_search_setting_desc),
-                        checked = settings.voiceSearchEnabled,
-                    ) { settings.voiceSearchEnabled = it }
                 }
             }
         }
