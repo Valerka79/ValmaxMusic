@@ -191,8 +191,8 @@ java {
 }
 
 val appVersion = providers.gradleProperty("appVersion").get()
-// Match isCrashReportingAvailable. Nightlies never initialize Sentry.
-val includeCrashReporting = '+' !in appVersion
+// Slim ships only the no-op crash reporters.
+val includeCrashReporting = false
 val bundledLanguageParser =
     DocumentBuilderFactory
         .newInstance()
