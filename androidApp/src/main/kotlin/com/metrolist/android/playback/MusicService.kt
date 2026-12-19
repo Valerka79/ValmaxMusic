@@ -15,14 +15,12 @@ import android.net.wifi.WifiManager
 import android.os.Binder
 import android.os.Build
 import android.os.Bundle
-import android.os.CancellationSignal
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
-import android.provider.OpenableColumns
 import android.support.v4.media.session.MediaSessionCompat
 import android.widget.Toast
 import androidx.annotation.OptIn
@@ -79,19 +77,10 @@ import com.metrolist.innertubex.extraction.strategy.PlaybackClientCatalog
 import com.metrolist.shared.BuildConfig
 import com.metrolist.shared.api.PlaylistPage
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
-import com.metrolist.shared.cast.CAST_TEMPORARY_FILE_PROFILE
 import com.metrolist.shared.cast.CastConnectionStatus
-import com.metrolist.shared.cast.CastError
-import com.metrolist.shared.cast.CastMedia
-import com.metrolist.shared.cast.CastProtocol
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.cast.JvmCastManager
-import com.metrolist.shared.cast.createCastTemporaryFile
-import com.metrolist.shared.cast.deleteCastTemporaryFile
-import com.metrolist.shared.cast.discardCastTemporaryFile
 import com.metrolist.shared.cast.forQueueEntry
-import com.metrolist.shared.cast.isPlayableOn
-import com.metrolist.shared.cast.resolveCastResource
 import com.metrolist.shared.cast.shouldHandleCastPlaybackEnd
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
@@ -164,10 +153,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -189,14 +176,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.getString
 import org.koin.android.ext.android.inject
 import org.koin.core.component.KoinComponent
 import timber.log.Timber
-import java.io.File
-import java.io.IOException
-import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -208,9 +191,6 @@ import com.metrolist.shared.generated.resources.Res as SharedRes
 import com.metrolist.shared.generated.resources.start_radio as sharedStartRadio
 
 private const val QUEUE_RESOLVE_RETRY_DELAY_MS = 350L
-private const val CONTENT_METADATA_TIMEOUT_MS = 2_000L
-private const val MAX_CAST_STAGED_BYTES = 512L * 1024 * 1024
-private const val MIN_CAST_FREE_BYTES = 16L * 1024 * 1024
 
 // The local player stays paused while a Cast receiver plays.
 // The receiver keeps playing the previous entry until it loads the selected one, so only its current entry counts.
@@ -986,180 +966,6 @@ class MusicService :
         } else {
             castWakeLock?.takeIf { it.isHeld }?.release()
             castWifiLock?.takeIf { it.isHeld }?.release()
-        }
-    }
-
-    private suspend fun castStream(
-        song: SongItem,
-        protocol: CastProtocol?,
-    ): PlaybackResource? =
-        resolveCastResource(
-            song = song,
-            protocol = protocol,
-            hints = song.toAndroidContentHints(wantVideo = false),
-            audioQuality = playbackAudioQuality(),
-            workDirectory = File(cacheDir, "cast"),
-            storedResources = {
-                listOf(player.currentPlaybackResource.value, audioCacheManager.getCachedPlaybackResource(song, touch = false))
-            },
-            stageStoredResource = { stored, workDirectory ->
-                stageAndroidStoredCastResource(stored, protocol, workDirectory)
-            },
-            resolver = youtubeResolver,
-        )
-
-    private suspend fun stageAndroidStoredCastResource(
-        resource: PlaybackResource,
-        protocol: CastProtocol?,
-        workDirectory: File,
-    ): PlaybackResource? {
-        val url = resource.url
-        if (url.startsWith("${LegacyAudioFile.SCHEME}:")) {
-            val manifestPath = runCatching { URI(url).path }.getOrNull() ?: return null
-            val manifest = LegacyAudioFile.fromPath(this, manifestPath) ?: return null
-            val mime =
-                resource.mimeType
-                    ?.substringBefore(';')
-                    ?.trim()
-                    ?.takeIf(String::isNotEmpty) ?: return null
-            if (!resource.copy(mimeType = mime).isPlayableOn(protocol)) return null
-            val temp = createCastTemporaryFile(workDirectory, mime)
-            return try {
-                val coroutineContext = currentCoroutineContext()
-                coroutineContext.ensureActive()
-                val legacy = LegacyAudioFile.read(manifest)
-                if (legacy.size > MAX_CAST_STAGED_BYTES || workDirectory.usableSpace <= legacy.size + MIN_CAST_FREE_BYTES) {
-                    throw IOException("Insufficient space for legacy audio cast")
-                }
-                legacy.copyTo(temp) { coroutineContext.ensureActive() }
-                coroutineContext.ensureActive()
-                resource.copy(
-                    url = temp.absolutePath,
-                    headers = emptyMap(),
-                    contentLengthBytes = temp.length(),
-                    mimeType = mime,
-                    clientName = "local",
-                    profileId = CAST_TEMPORARY_FILE_PROFILE,
-                    useRangeChunks = false,
-                )
-            } catch (error: Throwable) {
-                deleteCastTemporaryFile(temp)
-                throw error
-            }
-        }
-        if (url.startsWith("content://", ignoreCase = true)) {
-            val uri = url.toUri()
-            val signal = CancellationSignal()
-            val providerOperationInFlight = AtomicBoolean(true)
-            var temp: File? = null
-            return try {
-                coroutineScope {
-                    val cancellationWatcher =
-                        launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
-                            try {
-                                awaitCancellation()
-                            } finally {
-                                if (providerOperationInFlight.get()) signal.cancel()
-                            }
-                        }
-                    try {
-                        currentCoroutineContext().ensureActive()
-                        val mime =
-                            resource.mimeType
-                                ?.substringBefore(';')
-                                ?.trim()
-                                ?.takeIf(String::isNotEmpty)
-                                ?: resolveAndroidContentMimeType(uri, signal)
-                                ?: return@coroutineScope null
-                        if (!resource.copy(mimeType = mime).isPlayableOn(protocol)) return@coroutineScope null
-                        currentCoroutineContext().ensureActive()
-                        val targetFile = createCastTemporaryFile(workDirectory, mime).also { temp = it }
-                        val descriptor =
-                            contentResolver.openAssetFileDescriptor(uri, "r", signal) ?: run {
-                                deleteCastTemporaryFile(targetFile)
-                                return@coroutineScope null
-                            }
-                        var written = 0L
-                        descriptor.use { afd ->
-                            afd.createInputStream().use { source ->
-                                targetFile.outputStream().buffered().use { output ->
-                                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                                    while (true) {
-                                        currentCoroutineContext().ensureActive()
-                                        val count = source.read(buffer)
-                                        if (count < 0) break
-                                        written += count
-                                        if (written > MAX_CAST_STAGED_BYTES || workDirectory.usableSpace <= count + MIN_CAST_FREE_BYTES) {
-                                            throw IOException("Insufficient space for content audio cast")
-                                        }
-                                        output.write(buffer, 0, count)
-                                    }
-                                }
-                            }
-                        }
-                        if (written <= 0L) {
-                            deleteCastTemporaryFile(targetFile)
-                            return@coroutineScope null
-                        }
-                        resource.copy(
-                            url = targetFile.absolutePath,
-                            headers = emptyMap(),
-                            contentLengthBytes = targetFile.length(),
-                            mimeType = mime,
-                            clientName = "local",
-                            profileId = CAST_TEMPORARY_FILE_PROFILE,
-                            useRangeChunks = false,
-                        )
-                    } finally {
-                        providerOperationInFlight.set(false)
-                        cancellationWatcher.cancel()
-                    }
-                }
-            } catch (error: Throwable) {
-                temp?.let(::deleteCastTemporaryFile)
-                throw error
-            }
-        }
-        return null
-    }
-
-    private suspend fun resolveAndroidContentMimeType(
-        uri: Uri,
-        signal: CancellationSignal,
-    ): String? {
-        // getType() takes no CancellationSignal; run on serviceScope so a cancelled queue request does not wait on a slow provider.
-        val providerType =
-            withTimeoutOrNull(CONTENT_METADATA_TIMEOUT_MS.milliseconds) {
-                serviceScope
-                    .async(Dispatchers.IO) {
-                        runCatching { contentResolver.getType(uri) }.getOrNull()
-                    }.await()
-            }?.substringBefore(';')
-                ?.trim()
-                ?.takeIf(String::isNotEmpty)
-        return providerType ?: inferAndroidContentMimeType(uri, signal)
-    }
-
-    private fun inferAndroidContentMimeType(
-        uri: Uri,
-        signal: CancellationSignal,
-    ): String? {
-        val displayName =
-            runCatching {
-                contentResolver
-                    .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null, signal)
-                    ?.use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getString(0) else null
-                    }
-            }.getOrNull() ?: uri.lastPathSegment ?: return null
-        return when (displayName.substringAfterLast('.', "").lowercase()) {
-            "m4a", "mp4", "m4b" -> "audio/mp4"
-            "mp3" -> "audio/mpeg"
-            "flac" -> "audio/flac"
-            "wav" -> "audio/wav"
-            "ogg", "oga", "opus" -> "audio/ogg"
-            "webm", "weba" -> "audio/webm"
-            else -> null
         }
     }
 
@@ -1964,7 +1770,6 @@ class MusicService :
         (media3Player as? MediaSessionPlayer)?.setTerminalError(null)
         transitions.cancelAndroidCrossfade()
         transitions.cancelNextTrackPreload()
-        val remoteState = castManager.state.value.takeIf { it.isConnected }
         videoMode.clearVideoMode(resetViewerPreference = false)
         val sessionId = queueCoordinator.queueSessionId
 
@@ -2001,72 +1806,6 @@ class MusicService :
                 )
             }
         if (!isCurrentRequest()) return false
-        if (remoteState != null) {
-            val resource = withQueueLoading(isPlaybackLoading = true) { castStream(request.song, remoteState.device?.protocol) }
-
-            fun remoteAutoplay(): Boolean =
-                castPlaybackIntent?.takeIf { it.first == request.requestId }?.second
-                    ?: request.castAutoplay
-                    ?: (remoteState.isPlaying || remoteState.hasEnded)
-            var handedOff = false
-            val replacementResult =
-                try {
-                    if (!isCurrentRequest()) return false
-                    if (resource == null) castManager.showError(CastError.UNSUPPORTED_STREAM)
-                    routeCastQueueReplacement(
-                        suppression = castDisconnectSuppression,
-                        isCurrentRequest = { isCurrentRequest() },
-                        isConnected = { castManager.state.value.isConnected },
-                        replace = {
-                            if (resource == null) {
-                                false
-                            } else {
-                                handedOff = true
-                                castManager.replaceMedia(
-                                    media =
-                                        CastMedia(
-                                            request.song,
-                                            request.song.previewThumbnailUrl,
-                                            resource,
-                                            player.duration.value,
-                                            player.queueState.value.let { it.entries.getOrNull(it.currentIndex) },
-                                        ),
-                                    positionMs = targetPosition,
-                                    autoplay = remoteAutoplay(),
-                                    volume = remoteState.volume,
-                                    shouldCommit = { isCurrentRequest() },
-                                )
-                            }
-                        },
-                        disconnect = { castManager.disconnect() },
-                        onFailure = { error ->
-                            Timber.tag(TAG).w("Cast queue replacement failed type=%s", error::class.simpleName)
-                        },
-                    )
-                } finally {
-                    if (!handedOff) resource?.discardCastTemporaryFile()
-                }
-            when (replacementResult) {
-                CastQueueReplacementResult.REMOTE -> {
-                    streamRecoveryVideoId = null
-                    streamRecoveryBudget = null
-                    if ((!queueCoordinator.isFiniteQueue || Settings.shared.autoLoadMore) &&
-                        queueCoordinator.recommendationBootstrapJob == null
-                    ) {
-                        bootstrapRecommendations(queueCoordinator.recommendationSeedSongId ?: request.song.id)
-                    }
-                    return true
-                }
-
-                CastQueueReplacementResult.STALE -> {
-                    return false
-                }
-
-                CastQueueReplacementResult.LOCAL -> {
-                    player.setPendingPlaybackIntent(request.requestId, remoteAutoplay())
-                }
-            }
-        }
         if (!PlaybackNetworkStateStore.current.connected && !request.song.isLocal &&
             !request.song.id.startsWith("local_") && audioCacheManager.getCachedPlaybackResource(request.song, touch = false) == null
         ) {

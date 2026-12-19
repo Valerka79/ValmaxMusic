@@ -23,12 +23,4 @@ class JvmCastManager {
     suspend fun setVolume(volume: Float) = Unit
     suspend fun disconnect(stopRemote: Boolean = true) = Unit
     fun closeImmediately() = Unit
-
-    suspend fun replaceMedia(
-        media: CastMedia,
-        positionMs: Long,
-        autoplay: Boolean,
-        volume: Float,
-        shouldCommit: () -> Boolean = { true },
-    ): Boolean = false.also { media.resource.discardCastTemporaryFile() }
 }
