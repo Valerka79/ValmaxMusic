@@ -238,12 +238,6 @@ fun rememberMetrolistSettingsRegistry(
         SettingsTone.NEUTRAL,
     )
     customPage(
-        stringResource(Res.string.devtools_playback_benchmark_title),
-        stringResource(Res.string.devtools_playback_benchmark_description),
-        MetrolistIcons.Outlined.Settings,
-        SettingsTone.NEUTRAL,
-    )
-    customPage(
         SettingsPageId.SUPPORTED_LINKS,
         stringResource(Res.string.settings_open_supported_links_title),
         stringResource(Res.string.settings_supported_links_overview),
