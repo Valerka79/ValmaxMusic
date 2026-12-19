@@ -14,7 +14,6 @@ import androidx.media3.common.Player
 import com.metrolist.android.R
 import com.metrolist.android.models.decodePersistPlayerState
 import com.metrolist.shared.api.PlaylistPage
-import com.metrolist.shared.cast.CastDevice
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.error_unknown
@@ -328,9 +327,6 @@ class PlayerConnection(
 
     private val _sleepTimerState = MutableStateFlow(SleepTimerState())
     override val sleepTimerState: StateFlow<SleepTimerState> = _sleepTimerState.asStateFlow()
-
-    private val _castDevices = MutableStateFlow<List<CastDevice>>(emptyList())
-    override val castDevices: StateFlow<List<CastDevice>> = _castDevices.asStateFlow()
 
     private val _castState = MutableStateFlow(CastState())
     override val castState: StateFlow<CastState> = _castState.asStateFlow()
@@ -652,9 +648,6 @@ class PlayerConnection(
                     _currentSong.value = player.currentSong.value
                 }
             }.collect {}
-        }
-        scope.launch {
-            service.castManager.devices.collect { _castDevices.value = it }
         }
         scope.launch {
             service.castManager.state.collect { state ->
@@ -1206,26 +1199,6 @@ class PlayerConnection(
             service.player.setVolume(volume)
             Settings.shared.volume = volume.coerceIn(0f, 1f)
         }
-    }
-
-    override fun startCastDiscovery() {
-        if (deferUntilConnected { startCastDiscovery() }) return
-        musicService?.startCastDiscovery()
-    }
-
-    override fun stopCastDiscovery() {
-        if (bindingRequested && deferUntilConnected { stopCastDiscovery() }) return
-        musicService?.stopCastDiscovery()
-    }
-
-    override fun castTo(device: CastDevice) {
-        if (deferUntilConnected { castTo(device) }) return
-        musicService?.castTo(device)
-    }
-
-    override fun disconnectCast() {
-        if (bindingRequested && deferUntilConnected { disconnectCast() }) return
-        musicService?.disconnectCast()
     }
 
     override fun skipToNext() = skip(forward = true, pressedAtMs = SystemClock.elapsedRealtime())

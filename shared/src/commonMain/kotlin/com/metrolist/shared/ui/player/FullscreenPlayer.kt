@@ -88,7 +88,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -153,7 +152,6 @@ fun FullscreenPlayerContent(
     onToggleFullscreen: () -> Unit,
     onShowPlayerMenu: () -> Unit,
     onShowSleepTimer: () -> Unit,
-    onOpenCast: () -> Unit,
     isCasting: Boolean,
     isBuffering: Boolean = false,
     canControlPlayback: Boolean,
@@ -272,7 +270,6 @@ fun FullscreenPlayerContent(
                     onShowSleepTimer = onShowSleepTimer,
                     onShowPlayerMenu = onShowPlayerMenu,
                     onToggleSubtitle = { viewModel.setSubtitleActive(!uiState.isSubtitleActive) },
-                    onOpenCast = onOpenCast,
                     isCasting = isCasting,
                     canControlPlayback = canControlPlayback,
                     visible = controlsVisible,
@@ -366,7 +363,6 @@ private fun FullscreenControlsOverlay(
     onShowSleepTimer: () -> Unit,
     onShowPlayerMenu: () -> Unit,
     onToggleSubtitle: () -> Unit,
-    onOpenCast: () -> Unit,
     isCasting: Boolean,
     isBuffering: Boolean = false,
     canControlPlayback: Boolean,
@@ -612,8 +608,6 @@ private fun FullscreenControlsOverlay(
                                 sleepTimerContentDescription = sleepTimerContentDescription(sleepTimerState),
                                 onSubtitleClick = onToggleSubtitle,
                                 isSubtitleActive = uiState.isSubtitleActive,
-                                onCastClick = onOpenCast.takeIf { canControlPlayback },
-                                isCasting = isCasting,
                                 touchTarget = 40.dp,
                             )
                         }

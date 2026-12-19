@@ -58,6 +58,7 @@ jobs:
           ./gradlew :shared:testAndroidHostTest \
             --tests '*PortableSettingsTest' \
             --tests '*LegacySettingsMigrationTest' \
+            --tests '*SlimLocalOnlyCastTest' \
             --no-daemon \
             --no-configuration-cache \
             --max-workers=2 \
@@ -67,7 +68,7 @@ jobs:
 
       - name: Build APK
         run: |
-          ./gradlew :androidApp:assembleRelease \
+          ./gradlew :androidApp:assembleRelease :androidApp:assembleDebug \
             --no-daemon \
             --no-configuration-cache \
             --max-workers=2 \

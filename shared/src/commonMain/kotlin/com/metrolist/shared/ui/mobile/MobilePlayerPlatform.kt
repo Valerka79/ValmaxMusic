@@ -20,7 +20,6 @@ import com.metrolist.shared.api.lyrics.LyricsUtils
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.KIND_DOWNLOAD
 import com.metrolist.shared.generated.resources.Res
-import com.metrolist.shared.generated.resources.cast_keep_app_open
 import com.metrolist.shared.generated.resources.playback_pitch
 import com.metrolist.shared.generated.resources.playback_speed
 import com.metrolist.shared.generated.resources.remove_from_queue
@@ -33,7 +32,6 @@ import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.ui.components.AlertDialog
-import com.metrolist.shared.ui.components.CastDeviceDialog
 import com.metrolist.shared.ui.components.ModalBottomSheet
 import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.PopupVisibility
@@ -68,22 +66,17 @@ internal class MobilePlayerPlatform(
     private val onAddToPlaylist: (List<SongItem>) -> Unit,
     private val touchExplorationEnabled: Boolean,
     private val shareLyrics: @Composable (PlayerViewModel) -> ((String) -> Unit)?,
-    supportsCasting: Boolean,
 ) : PlayerPlatform {
     @Composable
     override fun lyricsShareAction(viewModel: PlayerViewModel): ((String) -> Unit)? = shareLyrics(viewModel)
 
     override val supportsVideoPlayback = true
-    override val supportsCasting = supportsCasting
 
     @Composable
     override fun isTouchExplorationEnabled() = touchExplorationEnabled
 
     @Composable
     override fun artworkCrossfade(currentSongId: String?) = PlayerArtworkCrossfade()
-
-    @Composable
-    override fun rememberCastDialogLauncher(onShowCastDialog: () -> Unit): () -> Unit = onShowCastDialog
 
     @Composable
     override fun PlayerWindowEffects(
@@ -354,29 +347,6 @@ internal class MobilePlayerPlatform(
             onShowLyricsOffset = onShowLyricsOffset,
             onLyricsChanged = { viewModel.refreshEditedLyrics(current.id) },
             onManualAiTranslationChange = viewModel::setManualLyricsTranslation,
-        )
-    }
-
-    @Composable
-    override fun CastSheet(onDismiss: () -> Unit) {
-        val controller = LocalPlaybackController.current
-        val playback by controller.presentationState.collectAsState(controller.state.value)
-        CastDeviceDialog(
-            devices = playback.castDevices,
-            state = playback.castState,
-            onDismiss = onDismiss,
-            onStartDiscovery = controller::startCastDiscovery,
-            onStopDiscovery = controller::stopCastDiscovery,
-            onDeviceClick = controller::castTo,
-            onDisconnect = controller::disconnectCast,
-            onVolumeChange = controller::setPlaybackVolume,
-            onAddManualDevice = controller.addManualCastDevice,
-            castNotice =
-                if (controller.supportsCasting && controller.castingRequiresForeground && Settings.shared.castEnabled) {
-                    stringResource(Res.string.cast_keep_app_open)
-                } else {
-                    null
-                },
         )
     }
 

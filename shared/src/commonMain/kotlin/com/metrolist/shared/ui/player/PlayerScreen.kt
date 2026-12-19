@@ -174,7 +174,6 @@ import com.metrolist.shared.constants.QueuePeekHeight
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.action_like
 import com.metrolist.shared.generated.resources.album_art
-import com.metrolist.shared.generated.resources.cast
 import com.metrolist.shared.generated.resources.collapse
 import com.metrolist.shared.generated.resources.expand
 import com.metrolist.shared.generated.resources.lyrics
@@ -214,7 +213,6 @@ import com.metrolist.shared.ui.components.BottomSheet
 import com.metrolist.shared.ui.components.BottomSheetState
 import com.metrolist.shared.ui.components.COLLAPSED_ANCHOR
 import com.metrolist.shared.ui.components.CrossfadeArtwork
-import com.metrolist.shared.ui.components.EXPANDED_ANCHOR
 import com.metrolist.shared.ui.components.LiquidBackground
 import com.metrolist.shared.ui.components.LoadingScreen
 import com.metrolist.shared.ui.components.LocalPlayerAdaptiveBackdrop
@@ -1023,8 +1021,6 @@ fun PlayerScreen(
     val isPlaying =
         uiState.isPlaying ||
             (wantsPlayback && !castState.isConnected && (isPlaybackLoading || playbackResource == null))
-    var showCastSheet by remember { mutableStateOf(false) }
-    val openCastDialog = platform.rememberCastDialogLauncher { showCastSheet = true }
     val isVideoModeActive by playerConnection?.isVideoModeActive?.collectWhilePlayerActive(isPlayerContentVisible && isScreenVisible)
         ?: remember { mutableStateOf(false) }
     val isVideoModeResolving by playerConnection?.isVideoModeResolving?.collectWhilePlayerActive(isPlayerContentVisible && isScreenVisible)
@@ -1511,18 +1507,6 @@ fun PlayerScreen(
                                 ),
                             )
                         }
-                        if (!isListenTogetherGuest && platform.supportsCasting && Settings.shared.isPlayerCastButtonVisible) {
-                            add(
-                                PlayerMenuAction(
-                                    icon = if (castState.isConnected) MetrolistIcons.Filled.Cast else MetrolistIcons.Outlined.Cast,
-                                    title = stringResource(Res.string.cast),
-                                    onClick = {
-                                        showPlayerMenu = false
-                                        openCastDialog()
-                                    },
-                                ),
-                            )
-                        }
                     }
                 } else {
                     emptyList()
@@ -1921,7 +1905,6 @@ fun PlayerScreen(
                                 onToggleFullscreen = viewModel::toggleFullscreen,
                                 onShowPlayerMenu = { showPlayerMenu = true },
                                 onShowSleepTimer = { showSleepTimerDialog = true },
-                                onOpenCast = openCastDialog,
                                 isCasting = castState.isConnected,
                                 isBuffering = castState.isBuffering,
                             )
@@ -1966,7 +1949,6 @@ fun PlayerScreen(
                                     playPauseFocusRequester = playPauseFocusRequester,
                                     showVideoSurface = showVideoSurface,
                                     prepareVideoSurface = prepareVideoSurface,
-                                    onOpenCast = openCastDialog,
                                     onClose = onClose,
                                     castState = castState,
                                     showVideoButton = showVideoButton,
@@ -2404,61 +2386,6 @@ fun PlayerScreen(
                                                         )
                                                     }
 
-                                                    Row(
-                                                        modifier = Modifier.align(Alignment.CenterEnd),
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                    ) {
-                                                        if (!isTv && !isListenTogetherGuest && platform.supportsCasting &&
-                                                            Settings.shared.isPlayerCastButtonVisible
-                                                        ) {
-                                                            FilledIconButton(
-                                                                onClick = {
-                                                                    hapticManager.perform(HapticEvent.PRESS)
-                                                                    openCastDialog()
-                                                                },
-                                                                shapes = IconButtonDefaults.shapes(shape = CircleShape),
-                                                                colors =
-                                                                    IconButtonDefaults.filledIconButtonColors(
-                                                                        containerColor =
-                                                                            if (playerType != PlayerType.CLASSIC && castState.isConnected) {
-                                                                                playerAccentContainerColor().copy(
-                                                                                    alpha = topActionContainerColor.alpha,
-                                                                                )
-                                                                            } else {
-                                                                                topActionContainerColor
-                                                                            },
-                                                                        contentColor =
-                                                                            if (playerType != PlayerType.CLASSIC && castState.isConnected) {
-                                                                                playerOnAccentContentColor()
-                                                                            } else {
-                                                                                topActionContentColor
-                                                                            },
-                                                                    ),
-                                                                modifier =
-                                                                    Modifier
-                                                                        .size(36.dp)
-                                                                        .then(
-                                                                            if (useLightClassicActionColors) {
-                                                                                Modifier
-                                                                            } else {
-                                                                                Modifier.playerControlBlend()
-                                                                            },
-                                                                        ),
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector =
-                                                                        if (castState.isConnected) {
-                                                                            MetrolistIcons.Filled.Cast
-                                                                        } else {
-                                                                            MetrolistIcons.Outlined.Cast
-                                                                        },
-                                                                    contentDescription = stringResource(Res.string.cast),
-                                                                    modifier = Modifier.size(20.dp),
-                                                                )
-                                                            }
-                                                        }
-                                                    }
                                                 }
                                             }
 
@@ -3273,21 +3200,6 @@ fun PlayerScreen(
                                                 onIsLyricsVisibleChange = { visible -> viewModel.setLyricsVisible(visible) },
                                                 isVideoAvailable = uiState.isVideoAvailable,
                                                 isListenTogetherGuest = isListenTogetherGuest,
-                                                onCastClick =
-                                                    if (playerActionsAtBottom &&
-                                                        !isTv &&
-                                                        !isListenTogetherGuest &&
-                                                        platform.supportsCasting &&
-                                                        Settings.shared.isPlayerCastButtonVisible
-                                                    ) {
-                                                        {
-                                                            hapticManager.perform(HapticEvent.PRESS)
-                                                            openCastDialog()
-                                                        }
-                                                    } else {
-                                                        null
-                                                    },
-                                                isCasting = castState.isConnected,
                                                 onVideoClick =
                                                     if (playerActionsAtBottom && showVideoButton) {
                                                         {
@@ -3384,11 +3296,6 @@ fun PlayerScreen(
                         LoadingScreen()
                     }
 
-                    if (showCastSheet) {
-                        PlayerControlColors {
-                            platform.CastSheet(onDismiss = { showCastSheet = false })
-                        }
-                    }
 
                     if (useLandscapeLayout) {
                         Box(

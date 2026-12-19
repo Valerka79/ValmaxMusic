@@ -101,8 +101,6 @@ internal fun PlayerBottomControls(
     isVideoAvailable: Boolean = false,
     onFullscreenClick: (() -> Unit)? = null,
     isFullscreen: Boolean = false,
-    onCastClick: (() -> Unit)? = null,
-    isCasting: Boolean = false,
     onVideoClick: (() -> Unit)? = null,
     isVideoActive: Boolean = false,
     isVideoEnabled: Boolean = true,
@@ -249,8 +247,6 @@ internal fun PlayerBottomControls(
                             ?.takeIf { sleepTimerState.isActive }
                             ?.let(::formatSleepTimerRemaining),
                     sleepTimerContentDescription = sleepTimerContentDescription(sleepTimerState),
-                    onCastClick = onCastClick,
-                    isCasting = isCasting,
                     onVideoClick = onVideoClick,
                     isVideoActive = isVideoActive,
                     isVideoEnabled = isVideoEnabled,

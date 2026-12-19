@@ -12,11 +12,9 @@
 package com.metrolist.shared.ui.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import com.metrolist.shared.generated.resources.*
 import com.metrolist.shared.settings.AndroidRefreshRateMode
 import com.metrolist.shared.settings.AnimatedCoverResolution
@@ -685,13 +683,6 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
             tone = SettingsTone.ROSE,
         ) {
             group("layout", stringResource(Res.string.layout)) {
-                switch(
-                    id = "showPlayerCastButton",
-                    title = stringResource(Res.string.show_player_cast_button),
-                    checked = settings.showPlayerCastButton,
-                    enabled = settings.castEnabled,
-                    description = stringResource(Res.string.settings_player_control_summary),
-                ) { settings.showPlayerCastButton = it }
                 if (host.platform != SettingsPlatform.IOS) videoPlaybackSettings(host)
                 switch(
                     id = "showPlayerVideoButton",

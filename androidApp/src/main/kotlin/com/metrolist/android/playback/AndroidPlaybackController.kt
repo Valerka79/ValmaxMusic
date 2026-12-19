@@ -1,6 +1,5 @@
 package com.metrolist.android.playback
 
-import com.metrolist.shared.cast.CastDevice
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.indexOfPlaylistOccurrence
 import com.metrolist.shared.playback.PlaybackSeekSource
@@ -57,13 +56,8 @@ class AndroidPlaybackController(
         }
 
     override val state: StateFlow<PlaybackUiState> =
-        combine(playbackState, connection.castState, connection.castDevices, connection.isPlaybackLoading) {
-            state,
-            castState,
-            castDevices,
-            isLoading,
-            ->
-            state.copy(castState = castState, castDevices = castDevices, isLoading = isLoading)
+        combine(playbackState, connection.castState, connection.isPlaybackLoading) { state, castState, isLoading ->
+            state.copy(castState = castState, isLoading = isLoading)
         }.combine(connection.isReconnecting) { state, reconnecting ->
             state.copy(isReconnecting = reconnecting)
         }.flowOn(Dispatchers.Default)
@@ -161,21 +155,5 @@ class AndroidPlaybackController(
 
     override fun setVideoMode(wantVideo: Boolean) {
         connection.setVideoMode(wantVideo)
-    }
-
-    override fun startCastDiscovery() {
-        connection.startCastDiscovery()
-    }
-
-    override fun stopCastDiscovery() {
-        connection.stopCastDiscovery()
-    }
-
-    override fun castTo(device: CastDevice) {
-        connection.castTo(device)
-    }
-
-    override fun disconnectCast() {
-        connection.disconnectCast()
     }
 }

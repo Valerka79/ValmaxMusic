@@ -16,7 +16,6 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +29,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.active
-import com.metrolist.shared.generated.resources.cast
 import com.metrolist.shared.generated.resources.fullscreen
 import com.metrolist.shared.generated.resources.lyrics
 import com.metrolist.shared.generated.resources.queue
@@ -40,7 +38,6 @@ import com.metrolist.shared.generated.resources.subtitles
 import com.metrolist.shared.generated.resources.video_viewer
 import com.metrolist.shared.model.RepeatMode
 import com.metrolist.shared.settings.Settings
-import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.tv.tvFocusHighlight
@@ -73,8 +70,6 @@ fun PlayerConnectedButtonGroup(
     isVideoEnabled: Boolean = true,
     onSubtitleClick: (() -> Unit)? = null,
     isSubtitleActive: Boolean = false,
-    onCastClick: (() -> Unit)? = null,
-    isCasting: Boolean = false,
     touchTarget: Dp = 40.dp,
     sectioned: Boolean = false,
 ) {
@@ -120,14 +115,6 @@ fun PlayerConnectedButtonGroup(
                     contentDescription = repeatContentDescription(repeatMode),
                     onClick = it,
                     checked = repeatMode != RepeatMode.OFF,
-                )
-            },
-            onCastClick?.takeIf { !LocalIsTv.current && Settings.shared.isPlayerCastButtonVisible }?.let {
-                PlayerControlAction(
-                    icon = MetrolistIcons.Outlined.Cast,
-                    contentDescription = stringResource(Res.string.cast),
-                    onClick = it,
-                    checked = isCasting,
                 )
             },
             onVideoClick?.takeIf { Settings.shared.showPlayerVideoButton }?.let {
