@@ -192,10 +192,6 @@ internal fun resolveMobileDeepLink(callback: String): MobileDeepLink? {
             videoId.takeIf(String::isNotBlank)?.let { MobileDeepLink.Video(it) }
         }
 
-        "party" -> {
-            partyInvitation(uri?.parameters?.get("r") ?: uri?.parameters?.get("code"))
-        }
-
         "home" -> {
             MobileDeepLink.Tab(MobileRoute.Home)
         }
