@@ -11,6 +11,32 @@ import com.russhwolf.settings.Settings as KmpSettings
 class PortableSettingsTest {
 
     @Test
+    fun retiredCarLightsSettingsDoNotBreakBackupRestore() {
+        val backing = FakeSettings().apply {
+            putBoolean("carLightsEnabled", true)
+            putInt("carLightsCentralRole", 1)
+            putString("carLightsDeviceAddress", "old-device")
+        }
+        val settings = Settings(backing)
+        val legacy = listOf(
+            PortableSetting("carLightsEnabled", SettingType.BOOLEAN, "true"),
+            PortableSetting("carLightsAutoConnect", SettingType.BOOLEAN, "true"),
+            PortableSetting("carLightsDeviceAddress", SettingType.STRING, "old-device"),
+            PortableSetting("carLightsDeviceName", SettingType.STRING, "old-device"),
+            PortableSetting("carLightsCentralRole", SettingType.INT, "1"),
+            PortableSetting("carLightsDoorsRole", SettingType.INT, "1"),
+            PortableSetting("carLightsRearRole", SettingType.INT, "1"),
+            PortableSetting("carLightsVivid", SettingType.BOOLEAN, "true"),
+        )
+        settings.importBackupSettings(
+            PortableSettings(entries = legacy + PortableSetting("innerTubeCookie", SettingType.STRING, "youtube-cookie")),
+        )
+        assertEquals("youtube-cookie", settings.innerTubeCookie)
+        assertTrue(legacy.none { backing.hasKey(it.key) })
+        assertTrue(settings.exportBackupSettings().entries.none { it.key.startsWith("carLights") })
+    }
+
+    @Test
     fun retiredDiscordSettingsDoNotBreakBackupRestore() {
         val backing = FakeSettings()
         val settings = Settings(backing)

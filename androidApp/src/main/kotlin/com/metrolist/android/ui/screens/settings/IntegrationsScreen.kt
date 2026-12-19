@@ -69,7 +69,6 @@ fun IntegrationsScreen(
                 onCopyText = { label, text -> context.copyToClipboard(label, text, copiedMessage) },
                 onCopySensitiveText = { label, text -> context.copyToClipboard(label, text, copiedMessage, sensitive = true) },
                 onMessage = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
-                carLightsSettings = carLightsSettings(),
             ),
     )
 }

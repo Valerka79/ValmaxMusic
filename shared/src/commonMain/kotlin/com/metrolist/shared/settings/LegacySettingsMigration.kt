@@ -105,6 +105,18 @@ private val retiredLastFmSettingsKeys =
         "scrobbleMinSongDuration",
     )
 
+private val retiredCarLightsSettingsKeys =
+    setOf(
+        "carLightsEnabled",
+        "carLightsAutoConnect",
+        "carLightsDeviceAddress",
+        "carLightsDeviceName",
+        "carLightsCentralRole",
+        "carLightsDoorsRole",
+        "carLightsRearRole",
+        "carLightsVivid",
+    )
+
 internal val removedLegacyKeys =
     setOf(
         "hidePlayerThumbnail",
@@ -130,7 +142,7 @@ internal val removedLegacyKeys =
         "deviceConnectRequireApproval",
         "deviceConnectLastUsedDeviceId",
         "pureBlack",
-    ) + removedPlayerSettingsKeys + removedArtworkSettingsKeys + removedUnusedSettingsKeys + retiredLastFmSettingsKeys
+    ) + removedPlayerSettingsKeys + removedArtworkSettingsKeys + removedUnusedSettingsKeys + retiredLastFmSettingsKeys + retiredCarLightsSettingsKeys
 
 internal val legacyAliases =
     linkedMapOf(
@@ -329,6 +341,7 @@ private val floatKeys =
 
 internal fun migrateLegacySettings(settings: MultiplatformSettings) {
     retiredLastFmSettingsKeys.forEach(settings::remove)
+    retiredCarLightsSettingsKeys.forEach(settings::remove)
     // Earlier migrations could mark the store complete with legacy enum names still present.
     enumTypes.keys.forEach { key ->
         val raw = settings.readStringOrNull(key) ?: return@forEach
