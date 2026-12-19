@@ -49,8 +49,6 @@ import com.metrolist.android.playback.PlayerConnection
 import com.metrolist.android.spotifyimport.SpotifyLoginScreen
 import com.metrolist.android.spotifyimport.androidSpotifyImportManager
 import com.metrolist.android.ui.component.rememberMetroEqProfilePicker
-import com.metrolist.android.ui.components.AppIconSelectorDialog
-import com.metrolist.android.ui.components.getRegionFilteredAppIcons
 import com.metrolist.android.ui.download.rememberDownloadPermissionGate
 import com.metrolist.android.ui.player.CanvasCache
 import com.metrolist.android.ui.screens.settings.AndroidAboutScreen
@@ -64,8 +62,6 @@ import com.metrolist.android.ui.screens.settings.UpdatesScreen
 import com.metrolist.android.update.AppUpdateManager
 import com.metrolist.android.update.AppUpdateState
 import com.metrolist.android.utils.AppFontManager
-import com.metrolist.android.utils.AppIcon
-import com.metrolist.android.utils.IconUtils
 import com.metrolist.android.utils.QuickFontManager
 import com.metrolist.android.utils.SentryManager
 import com.metrolist.android.utils.launchSafely
@@ -168,9 +164,6 @@ fun SettingsScreen(
     val miniPlayerInset = LocalMiniPlayerBottomInset.current
     val appUpdateState by AppUpdateManager.state.collectAsState()
     val configuration = LocalConfiguration.current
-    var availableAppIcons by remember(context, configuration) {
-        mutableStateOf(getRegionFilteredAppIcons(context))
-    }
     val systemLocale = remember(configuration) { AppLocale.systemLocale(context) }
     val systemDefaultLabel = stringResource(Res.string.app_language_system)
     val contentLanguageChoices = rememberAppLanguageChoices()
@@ -197,29 +190,6 @@ fun SettingsScreen(
             listOf(SettingsChoice("device", deviceLanguageLabel)) + contentLanguageChoices.drop(1)
         }
 
-    fun applyAppIcon(icon: AppIcon) {
-        SharedPreferences.shared.appIcon = icon.name
-        IconUtils.setIcon(context, icon)
-    }
-    var showAppIconDialog by remember { mutableStateOf(false) }
-    if (showAppIconDialog) {
-        AppIconSelectorDialog(
-            availableIcons = availableAppIcons,
-            currentIcon = AppIcon.fromPreference(SharedPreferences.shared.appIcon),
-            onDismiss = { showAppIconDialog = false },
-            onApply = { icon ->
-                applyAppIcon(icon)
-                showAppIconDialog = false
-            },
-        )
-    }
-    val appIconChoices =
-        availableAppIcons.map { icon ->
-            SettingsChoice(
-                id = icon.name,
-                label = stringResource(icon.labelRes),
-            )
-        }
     val customFontFile = SharedPreferences.shared.androidCustomFontFile
     val hasCustomFont = AppFontManager.hasImportedFont(context, customFontFile)
     var downloadingFontId by remember { mutableStateOf<String?>(null) }
@@ -370,7 +340,6 @@ fun SettingsScreen(
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     updateStorageStats()
-                    availableAppIcons = getRegionFilteredAppIcons(context)
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -503,12 +472,7 @@ fun SettingsScreen(
                             SettingsHostChoice.CONTENT_COUNTRY to contentCountryChoices,
                             SettingsHostChoice.APP_LANGUAGE to contentLanguageChoices,
                             SettingsHostChoice.LYRICS_TARGET_LANGUAGE to lyricsTargetLanguageChoices,
-                            SettingsHostChoice.APP_ICON to appIconChoices,
                         ),
-                    onAppIconClick = {
-                        availableAppIcons = getRegionFilteredAppIcons(context)
-                        showAppIconDialog = true
-                    },
                     onHostChoiceSelected = { choice, selected ->
                         when (choice) {
                             SettingsHostChoice.CONTENT_LANGUAGE -> {
@@ -529,10 +493,6 @@ fun SettingsScreen(
 
                             SettingsHostChoice.LYRICS_TARGET_LANGUAGE -> {
                                 SharedPreferences.shared.lyricsAiTargetLanguage = selected
-                            }
-
-                            SettingsHostChoice.APP_ICON -> {
-                                applyAppIcon(AppIcon.fromPreference(selected))
                             }
 
                             SettingsHostChoice.ARTIST_ICON_SOURCE,

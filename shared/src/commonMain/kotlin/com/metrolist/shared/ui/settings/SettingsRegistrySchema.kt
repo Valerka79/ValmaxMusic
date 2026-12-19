@@ -84,7 +84,6 @@ enum class SettingsHostChoice {
     CONTENT_COUNTRY,
     APP_LANGUAGE,
     LYRICS_TARGET_LANGUAGE,
-    APP_ICON,
     ARTIST_ICON_SOURCE,
     ARTIST_BANNER_SOURCE,
 }
@@ -118,9 +117,7 @@ data class SharedSettingsHost(
     val onSettingChanged: (SettingsChangeEffect, Boolean?) -> Unit = { _, _ -> },
     val onFloatSettingChanged: (SettingsChangeEffect, Float) -> Unit = { _, _ -> },
     val hostChoices: Map<SettingsHostChoice, List<SettingsChoice>> = emptyMap(),
-    val hostChoiceLabels: Map<SettingsHostChoice, String> = emptyMap(),
     val onHostChoiceSelected: (SettingsHostChoice, String) -> Unit = { _, _ -> },
-    val onAppIconClick: (() -> Unit)? = null,
     val onSeedColorSelected: (Long) -> Unit = {},
     val lyricsPreview: @Composable (Modifier) -> Unit = { LyricsSettingsPreview(it) },
     val playbackSpeedEnabled: Boolean = true,

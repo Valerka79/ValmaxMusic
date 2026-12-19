@@ -97,31 +97,6 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
             ) { id ->
                 settings.themeMode = ThemeMode.valueOf(id)
             }
-            val appIconChoices = host.hostChoices[SettingsHostChoice.APP_ICON].orEmpty()
-            if (appIconChoices.isNotEmpty()) {
-                val selectedIconLabel =
-                    host.hostChoiceLabels[SettingsHostChoice.APP_ICON]
-                        ?: appIconChoices.firstOrNull { it.id == settings.appIcon }?.label
-                val onAppIconClick = host.onAppIconClick
-                if (onAppIconClick != null) {
-                    action(
-                        id = "appIcon",
-                        title = stringResource(Res.string.appearance_app_icon),
-                        valueLabel = selectedIconLabel,
-                        choices = appIconChoices,
-                        onClick = onAppIconClick,
-                    )
-                } else {
-                    choice(
-                        id = "appIcon",
-                        title = stringResource(Res.string.appearance_app_icon),
-                        description = stringResource(Res.string.appearance_app_icon_credit),
-                        valueLabel = selectedIconLabel,
-                        choices = appIconChoices,
-                        selectedChoiceId = settings.appIcon,
-                    ) { host.onHostChoiceSelected(SettingsHostChoice.APP_ICON, it) }
-                }
-            }
             if (host.platform == SettingsPlatform.DESKTOP) {
                 switch(
                     id = "matugen",

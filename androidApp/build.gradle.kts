@@ -334,8 +334,8 @@ android {
             matchingFallbacks += "release"
         }
         debug {
-            applicationIdSuffix = ".debug"
-            manifestPlaceholders["appLabel"] = "Valmax Music Debug"
+            applicationIdSuffix = ".slimtest"
+            manifestPlaceholders["appLabel"] = "Valmax Music Slim Test"
         }
     }
 
