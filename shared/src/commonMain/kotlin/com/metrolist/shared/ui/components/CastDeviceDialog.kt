@@ -32,8 +32,6 @@ import com.metrolist.shared.cast.CastDevice
 import com.metrolist.shared.cast.CastError
 import com.metrolist.shared.cast.CastProtocol
 import com.metrolist.shared.cast.CastState
-import com.metrolist.shared.deviceconnect.DcSyncState
-import com.metrolist.shared.deviceconnect.DeviceConnectManager
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.add
 import com.metrolist.shared.generated.resources.cancel
@@ -68,16 +66,11 @@ fun CastDeviceDialog(
     onStopDiscovery: () -> Unit,
     onDeviceClick: (CastDevice) -> Unit,
     onDisconnect: () -> Unit,
-    deviceState: DeviceConnectManager.State? = null,
-    syncState: DcSyncState = DcSyncState(),
-    onEnableDeviceConnect: (() -> Unit)? = null,
-    onTransferTo: (String) -> Unit = {},
     onVolumeChange: ((Float) -> Unit)? = null,
-    onOpenIntegrations: (() -> Unit)? = null,
     onAddManualDevice: ((String) -> Unit)? = null,
     castNotice: String? = null,
 ) {
-    if (!Settings.shared.castEnabled && deviceState == null) return
+    if (!Settings.shared.castEnabled) return
     var showManualEntry by remember { mutableStateOf(false) }
     val visible by LocalVisualWorkActive.current.collectAsState()
     DisposableEffect(visible, Settings.shared.castEnabled) {
@@ -108,11 +101,6 @@ fun CastDeviceDialog(
                     onDeviceClick = onDeviceClick,
                     onDisconnectCast = onDisconnect,
                     onClose = onDismiss,
-                    deviceState = deviceState,
-                    syncState = syncState,
-                    onEnableDeviceConnect = onEnableDeviceConnect,
-                    onTransferTo = onTransferTo,
-                    onOpenIntegrations = onOpenIntegrations,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (Settings.shared.castEnabled && onAddManualDevice != null) {

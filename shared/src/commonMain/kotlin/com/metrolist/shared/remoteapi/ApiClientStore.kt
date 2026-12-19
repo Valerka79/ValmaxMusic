@@ -5,7 +5,7 @@
 
 package com.metrolist.shared.remoteapi
 
-import com.metrolist.shared.deviceconnect.DeviceCrypto
+import com.metrolist.shared.crypto.DeviceCrypto
 import com.metrolist.shared.settings.Settings
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized

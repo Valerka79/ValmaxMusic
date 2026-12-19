@@ -9,7 +9,7 @@
  * platform-neutral types (ByteArray / String) so the common code stays pure.
  */
 
-package com.metrolist.shared.deviceconnect
+package com.metrolist.shared.crypto
 
 /** Public keys use X.509 encoding despite the publicKeyUncompressed property name; private keys use PKCS#8. */
 class EcKeyPair(

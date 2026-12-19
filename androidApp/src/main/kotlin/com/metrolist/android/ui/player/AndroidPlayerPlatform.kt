@@ -48,7 +48,7 @@ import com.metrolist.android.playback.SongDownloadManager
 import com.metrolist.android.ui.component.AdaptiveModalBottomSheet
 import com.metrolist.android.ui.download.rememberDownloadPermissionGate
 import com.metrolist.android.ui.menu.SongMenu
-import com.metrolist.android.ui.screens.PlayerDeviceConnectSheet
+import com.metrolist.android.ui.screens.PlayerCastSheet
 import com.metrolist.android.ui.theme.SystemBarAppearance
 import com.metrolist.android.utils.shareImage
 import com.metrolist.shared.api.artwork.CanvasContentSource
@@ -103,9 +103,6 @@ class AndroidPlayerPlatform(
         val isInRoom by manager?.isInRoom?.collectAsState() ?: remember { mutableStateOf(false) }
         return isInRoom && role == ListenTogetherRoomRole.GUEST
     }
-
-    @Composable
-    override fun isDeviceConnectActive(): Boolean = false
 
     @Composable
     override fun isTouchExplorationEnabled(): Boolean {
@@ -444,10 +441,7 @@ class AndroidPlayerPlatform(
     }
 
     @Composable
-    override fun DeviceConnectSheet(
-        onDismiss: () -> Unit,
-        onNavigateToIntegrations: () -> Unit,
-    ) = PlayerDeviceConnectSheet(onDismissRequest = onDismiss, onNavigateToIntegrations = onNavigateToIntegrations)
+    override fun CastSheet(onDismiss: () -> Unit) = PlayerCastSheet(onDismissRequest = onDismiss)
 
     @Composable
     override fun ModalSheet(

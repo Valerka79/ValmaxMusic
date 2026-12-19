@@ -11,6 +11,34 @@ import com.russhwolf.settings.Settings as KmpSettings
 class PortableSettingsTest {
 
     @Test
+    fun retiredDeviceConnectSettingsDoNotBreakBackupRestore() {
+        val backing = FakeSettings()
+        backing.putBoolean("deviceConnectEnabled", true)
+        backing.putString("deviceConnectPairedDevices", "old-device")
+        backing.putInt("deviceConnectServerPort", 1234)
+
+        val settings = Settings(backing)
+        val legacy = listOf(
+            PortableSetting("deviceConnectEnabled", SettingType.BOOLEAN, "true"),
+            PortableSetting("deviceConnectExperimentalEnabled", SettingType.BOOLEAN, "true"),
+            PortableSetting("deviceConnectRequireApproval", SettingType.BOOLEAN, "true"),
+            PortableSetting("deviceConnectDeviceId", SettingType.STRING, "old-value"),
+            PortableSetting("deviceConnectDeviceName", SettingType.STRING, "old-value"),
+            PortableSetting("deviceConnectPairedDevices", SettingType.STRING, "old-value"),
+            PortableSetting("deviceConnectDefaultDeviceId", SettingType.STRING, "old-value"),
+            PortableSetting("deviceConnectLastUsedDeviceId", SettingType.STRING, "old-value"),
+            PortableSetting("deviceConnectServerPort", SettingType.INT, "1234"),
+        )
+        settings.importBackupSettings(
+            PortableSettings(entries = legacy + PortableSetting("innerTubeCookie", SettingType.STRING, "youtube-cookie")),
+        )
+        assertEquals("youtube-cookie", settings.innerTubeCookie)
+        assertTrue(legacy.none { backing.hasKey(it.key) })
+        assertTrue(settings.exportBackupSettings().entries.none { it.key.startsWith("deviceConnect") })
+    }
+
+
+    @Test
     fun retiredCarLightsSettingsDoNotBreakBackupRestore() {
         val backing = FakeSettings().apply {
             putBoolean("carLightsEnabled", true)
@@ -189,7 +217,7 @@ class PortableSettingsTest {
             Settings(backing).apply {
                 dynamicTheme = false
                 innerTubeCookie = "original-cookie"
-                deviceConnectEnabled = true
+                remoteApiEnabled = true
             }
         val snapshot = settings.exportBackupSettings()
 
@@ -211,7 +239,7 @@ class PortableSettingsTest {
         assertFalse(backing.hasKey("contentCountry"))
         assertFalse(restored.dynamicTheme)
         assertEquals("original-cookie", restored.innerTubeCookie)
-        assertTrue(restored.deviceConnectEnabled)
+        assertTrue(restored.remoteApiEnabled)
     }
 
     @Test

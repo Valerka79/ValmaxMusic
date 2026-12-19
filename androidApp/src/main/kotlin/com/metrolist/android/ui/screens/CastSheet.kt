@@ -26,10 +26,7 @@ import com.metrolist.shared.ui.components.rememberModalSheetState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlayerDeviceConnectSheet(
-    onDismissRequest: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onNavigateToIntegrations: () -> Unit,
-) {
+fun PlayerCastSheet(onDismissRequest: () -> Unit) {
     val playerConnection = LocalPlayerConnection.current
     val castState = playerConnection?.castState?.collectAsState()?.value ?: CastState()
     val castDevices =

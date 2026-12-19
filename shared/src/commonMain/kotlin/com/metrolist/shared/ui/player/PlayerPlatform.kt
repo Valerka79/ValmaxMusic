@@ -36,9 +36,6 @@ interface PlayerPlatform {
     fun isListenTogetherGuest(): Boolean
 
     @Composable
-    fun isDeviceConnectActive(): Boolean
-
-    @Composable
     fun isTouchExplorationEnabled(): Boolean
 
     @Composable
@@ -108,10 +105,7 @@ interface PlayerPlatform {
     )
 
     @Composable
-    fun DeviceConnectSheet(
-        onDismiss: () -> Unit,
-        onNavigateToIntegrations: () -> Unit,
-    )
+    fun CastSheet(onDismiss: () -> Unit)
 
     @Composable
     fun ModalSheet(

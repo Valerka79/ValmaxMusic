@@ -5,7 +5,7 @@
 
 package com.metrolist.shared.api.lyrics
 
-import com.metrolist.shared.deviceconnect.DeviceCrypto
+import com.metrolist.shared.crypto.DeviceCrypto
 import com.metrolist.shared.network.readTextLimited
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout

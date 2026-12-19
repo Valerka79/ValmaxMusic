@@ -117,14 +117,13 @@ internal class PodcastSkipPresses {
 
 internal fun canSkipToNext(
     isServiceConnected: Boolean,
-    isDeviceConnectActive: Boolean,
     queue: MusicQueueSnapshot,
     repeatMode: Int,
     isPlaybackLocked: Boolean,
     hasPlaylistContinuation: Boolean = false,
     podcastSeekActive: Boolean = false,
 ): Boolean =
-    (isServiceConnected || isDeviceConnectActive) && !isPlaybackLocked &&
+    isServiceConnected && !isPlaybackLocked &&
         queue.currentIndex in queue.displayedItems.indices &&
         (
             podcastSeekActive || queue.currentIndex < queue.displayedItems.lastIndex || repeatMode == Player.REPEAT_MODE_ALL ||
@@ -133,13 +132,12 @@ internal fun canSkipToNext(
 
 internal fun canSkipToPrevious(
     isServiceConnected: Boolean,
-    isDeviceConnectActive: Boolean,
     queue: MusicQueueSnapshot,
     repeatMode: Int,
     isPlaybackLocked: Boolean,
     isLive: Boolean,
 ): Boolean {
-    if ((!isServiceConnected && !isDeviceConnectActive) || isPlaybackLocked) return false
+    if (!isServiceConnected || isPlaybackLocked) return false
     if (isLive) {
         return queue.currentIndex in queue.displayedItems.indices &&
             (queue.currentIndex > 0 || (repeatMode == Player.REPEAT_MODE_ALL && queue.displayedItems.size > 1))
@@ -177,40 +175,19 @@ internal fun queueEntryIndices(
 
 internal data class QueueUndo(
     val removals: List<QueueRemoval>,
-    val before: MusicQueueSnapshot,
     val after: MusicQueueSnapshot,
-    val sessionId: String?,
-    val queueRevision: Long?,
 ) {
-    fun isCurrent(
-        queue: MusicQueueSnapshot,
-        sessionId: String?,
-        queueRevision: Long?,
-    ): Boolean =
-        this.sessionId == sessionId && after.currentIndex == queue.currentIndex &&
-            if (sessionId == null) after == queue else this.queueRevision == queueRevision
-
-    fun originalRemovalIndices(): Set<Int> {
-        val remaining = before.displayedItems.indices.toMutableList()
-        return buildSet {
-            removals.forEach { removal ->
-                removal.items.sortedByDescending { it.index }.forEach { add(remaining.removeAt(it.index)) }
-            }
-        }
-    }
+    fun isCurrent(queue: MusicQueueSnapshot): Boolean = after == queue
 
     fun append(
         removal: QueueRemoval,
         before: MusicQueueSnapshot,
         after: MusicQueueSnapshot,
-        sessionId: String?,
-        currentRevision: Long?,
-        resultingRevision: Long? = currentRevision,
     ): QueueUndo =
-        if (isCurrent(before, sessionId, currentRevision)) {
-            copy(removals = removals + removal, after = after, queueRevision = resultingRevision)
+        if (isCurrent(before)) {
+            copy(removals = removals + removal, after = after)
         } else {
-            QueueUndo(listOf(removal), before, after, sessionId, resultingRevision)
+            QueueUndo(listOf(removal), after)
         }
 }
 
@@ -393,7 +370,6 @@ class PlayerConnection(
         ) { (isConnected, queue), repeatMode, isPlaybackLocked, song ->
             canSkipToPrevious(
                 isConnected || queue.displayedItems.isNotEmpty(),
-                false,
                 queue,
                 repeatMode,
                 isPlaybackLocked,
@@ -422,7 +398,6 @@ class PlayerConnection(
         ) { (isConnected, queue), repeatMode, isPlaybackLocked, playlistPage ->
             canSkipToNext(
                 isConnected || queue.displayedItems.isNotEmpty(),
-                false,
                 queue,
                 repeatMode,
                 isPlaybackLocked,
@@ -1693,8 +1668,8 @@ class PlayerConnection(
         val localRemoval = player.removeQueueItems(validIndices) ?: return null
         if (player.queueSnapshot().displayedItems.isEmpty()) musicService?.clearPersistedPlaybackState()
         queueUndo =
-            (queueUndo ?: QueueUndo(emptyList(), expectedQueue, expectedQueue, null, null))
-                .append(localRemoval, expectedQueue, player.queueSnapshot(), null, null)
+            (queueUndo ?: QueueUndo(emptyList(), expectedQueue))
+                .append(localRemoval, expectedQueue, player.queueSnapshot())
         return localRemoval
     }
 
@@ -1709,7 +1684,7 @@ class PlayerConnection(
         val undo = queueUndo
         queueUndo = null
         if (undo == null || undo.removals != removals ||
-            !undo.isCurrent(player.queueSnapshot(), null, null)
+            !undo.isCurrent(player.queueSnapshot())
         ) {
             return
         }

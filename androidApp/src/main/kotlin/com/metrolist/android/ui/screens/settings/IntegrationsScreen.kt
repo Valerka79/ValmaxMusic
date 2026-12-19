@@ -16,7 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import com.metrolist.android.LocalMiniPlayerBottomInset
-import com.metrolist.android.deviceconnect.AndroidDeviceConnect
+import com.metrolist.android.utils.AndroidLocalNetworkPermission
 import com.metrolist.android.utils.copyToClipboard
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.copied
@@ -36,7 +36,7 @@ fun IntegrationsScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     // From API 36 other devices cannot reach the remote API until the local network permission is granted.
-    val localNetworkPermission = AndroidDeviceConnect.requiredLocalNetworkPermission()
+    val localNetworkPermission = AndroidLocalNetworkPermission.requiredLocalNetworkPermission()
     var localNetworkResult by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     val localNetworkLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -56,7 +56,7 @@ fun IntegrationsScreen(
                 onRequestLocalNetworkAccess =
                     localNetworkPermission?.let { permission ->
                         { onResult ->
-                            if (AndroidDeviceConnect.canUseLocalNetwork(context)) {
+                            if (AndroidLocalNetworkPermission.canUseLocalNetwork(context)) {
                                 onResult(true)
                             } else {
                                 localNetworkResult = onResult

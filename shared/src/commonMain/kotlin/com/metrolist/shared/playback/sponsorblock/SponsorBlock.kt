@@ -1,6 +1,6 @@
 package com.metrolist.shared.playback.sponsorblock
 
-import com.metrolist.shared.deviceconnect.DeviceCrypto
+import com.metrolist.shared.crypto.DeviceCrypto
 import com.metrolist.shared.model.MusicVideoType
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.parseMusicVideoType

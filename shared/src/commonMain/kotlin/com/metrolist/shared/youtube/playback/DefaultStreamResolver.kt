@@ -24,7 +24,7 @@ import com.metrolist.shared.api.musicvideo.CounterpartPositionMap
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
 import com.metrolist.shared.api.musicvideo.MusicVideoResult
 import com.metrolist.shared.auth.isDelegationInstallationOf
-import com.metrolist.shared.deviceconnect.DeviceCrypto
+import com.metrolist.shared.crypto.DeviceCrypto
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.isLive
 import com.metrolist.shared.model.isPodcast

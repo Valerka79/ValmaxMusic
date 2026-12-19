@@ -131,7 +131,7 @@ internal const val CROSSFADE_UPDATE_INTERVAL_MS = 16L
 internal typealias AndroidCrossfadeState = PlaybackCrossfadeState<SongItem>
 
 internal const val QUEUE_AUTO_LOAD_LIMIT = 2
-internal const val REPORTING_TAG = "DeviceConnectReporting"
+internal const val REPORTING_TAG = "PlaybackReporting"
 private const val ANDROID_AUTO_VIDEO_MAX_HEIGHT = 720
 
 internal suspend fun releaseIdleTokenProvider(

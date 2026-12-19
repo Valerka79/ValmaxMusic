@@ -3,7 +3,7 @@
  * Licensed under GPL-3.0 | See git history for contributors
  */
 
-package com.metrolist.shared.deviceconnect
+package com.metrolist.shared.crypto
 
 import java.security.KeyFactory
 import java.security.KeyPairGenerator

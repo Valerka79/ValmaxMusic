@@ -19,8 +19,6 @@ import com.metrolist.shared.api.artwork.YouTubeCanvasClip
 import com.metrolist.shared.api.lyrics.LyricsUtils
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.KIND_DOWNLOAD
-import com.metrolist.shared.deviceconnect.DcSyncState
-import com.metrolist.shared.deviceconnect.DeviceConnectManager
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.cast_keep_app_open
 import com.metrolist.shared.generated.resources.listen_together
@@ -75,27 +73,19 @@ internal class MobilePlayerPlatform(
     private val listenTogether: ListenTogetherManager,
     private val touchExplorationEnabled: Boolean,
     private val shareLyrics: @Composable (PlayerViewModel) -> ((String) -> Unit)?,
-    private val deviceConnect: DeviceConnectManager? = null,
     supportsCasting: Boolean,
 ) : PlayerPlatform {
     @Composable
     override fun lyricsShareAction(viewModel: PlayerViewModel): ((String) -> Unit)? = shareLyrics(viewModel)
 
     override val supportsVideoPlayback = true
-    override val supportsCasting = supportsCasting || deviceConnect != null
+    override val supportsCasting = supportsCasting
 
     @Composable
     override fun isListenTogetherGuest(): Boolean {
         val inRoom by listenTogether.isInRoom.collectAsState()
         val role by listenTogether.role.collectAsState()
         return inRoom && role == ListenTogetherRoomRole.GUEST
-    }
-
-    @Composable
-    override fun isDeviceConnectActive(): Boolean {
-        val manager = deviceConnect ?: return false
-        val state by manager.remote.state.collectAsState()
-        return state.sessionId != null
     }
 
     @Composable
@@ -237,13 +227,7 @@ internal class MobilePlayerPlatform(
             )
         }
         var showSleepTimer by remember { mutableStateOf(false) }
-        val devicePlayback =
-            deviceConnect
-                ?.remote
-                ?.state
-                ?.collectAsState()
-                ?.value ?: DcSyncState()
-        val canUseSleepTimer = !isGuest && !(devicePlayback.sessionId != null && deviceConnect?.remote?.isFollowing == true)
+        val canUseSleepTimer = !isGuest
         LaunchedEffect(canUseSleepTimer) {
             if (!canUseSleepTimer) showSleepTimer = false
         }
@@ -403,22 +387,9 @@ internal class MobilePlayerPlatform(
     }
 
     @Composable
-    override fun DeviceConnectSheet(
-        onDismiss: () -> Unit,
-        onNavigateToIntegrations: () -> Unit,
-    ) {
+    override fun CastSheet(onDismiss: () -> Unit) {
         val controller = LocalPlaybackController.current
-        val manager = deviceConnect
         val playback by controller.presentationState.collectAsState(controller.state.value)
-        val devices = manager?.state?.collectAsState()?.value
-        val sync =
-            manager
-                ?.remote
-                ?.state
-                ?.collectAsState()
-                ?.value ?: DcSyncState()
-        val scope = rememberCoroutineScope()
-        LaunchedEffect(manager) { manager?.refreshPairingState() }
         CastDeviceDialog(
             devices = playback.castDevices,
             state = playback.castState,
@@ -435,14 +406,6 @@ internal class MobilePlayerPlatform(
                 } else {
                     null
                 },
-            deviceState = devices,
-            syncState = sync,
-            onEnableDeviceConnect = manager?.let { deviceManager -> { scope.launch { deviceManager.enable(Unit) } } },
-            onTransferTo = { id -> manager?.remote?.transferTo(id) },
-            onOpenIntegrations = {
-                onDismiss()
-                onNavigateToIntegrations()
-            },
         )
     }
 

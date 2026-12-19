@@ -2290,7 +2290,6 @@ class MusicService :
                 canCommitAudioTrackSelection(
                     sourceSongId = sourceSong.id,
                     selectedSongId = playbackSong.id,
-                    deviceConnectActive = false,
                     listenTogetherGuestPlaybackLocked = AndroidListenTogetherManager.isGuestPlaybackLocked,
                 )
         var errorReason: String? = null
@@ -2993,7 +2992,6 @@ class MusicService :
                         currentSong != null &&
                             canSkipToPrevious(
                                 true,
-                                false,
                                 player.queueSnapshot(),
                                 _repeatMode.value,
                                 AndroidListenTogetherManager.isGuestPlaybackLocked,
@@ -3002,7 +3000,6 @@ class MusicService :
                     canNext =
                         canSkipToNext(
                             true,
-                            false,
                             player.queueSnapshot(),
                             _repeatMode.value,
                             AndroidListenTogetherManager.isGuestPlaybackLocked,

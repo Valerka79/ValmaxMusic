@@ -3,7 +3,6 @@
 package com.metrolist.shared.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,16 +24,10 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -45,28 +35,17 @@ import androidx.compose.ui.unit.dp
 import com.metrolist.shared.cast.CastConnectionStatus
 import com.metrolist.shared.cast.CastDevice
 import com.metrolist.shared.cast.CastState
-import com.metrolist.shared.deviceconnect.DcSyncState
-import com.metrolist.shared.deviceconnect.DeviceConnectManager
-import com.metrolist.shared.deviceconnect.DeviceConnectPlaybackStatus
 import com.metrolist.shared.generated.resources.Res
-import com.metrolist.shared.generated.resources.app_name
 import com.metrolist.shared.generated.resources.available_devices
 import com.metrolist.shared.generated.resources.connected_devices
-import com.metrolist.shared.generated.resources.device_connect_default_device
-import com.metrolist.shared.generated.resources.device_connect_default_device_description
-import com.metrolist.shared.generated.resources.device_connect_enable
-import com.metrolist.shared.generated.resources.device_connect_grant_permission
-import com.metrolist.shared.generated.resources.device_connect_pair_hint
 import com.metrolist.shared.generated.resources.disconnect_cast
 import com.metrolist.shared.generated.resources.listen_together_connected
 import com.metrolist.shared.generated.resources.no_compatible_devices
 import com.metrolist.shared.generated.resources.no_device_connected
 import com.metrolist.shared.generated.resources.no_device_found
 import com.metrolist.shared.generated.resources.no_other_devices_nearby
-import com.metrolist.shared.generated.resources.none
 import com.metrolist.shared.generated.resources.scrobble_connecting
 import com.metrolist.shared.settings.Settings
-import com.metrolist.shared.ui.components.DropdownMenu
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.utils.toPolygonShape
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
@@ -80,20 +59,11 @@ fun ConnectedDevicesContent(
     onDisconnectCast: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    deviceState: DeviceConnectManager.State? = null,
-    syncState: DcSyncState = DcSyncState(),
-    onEnableDeviceConnect: (() -> Unit)? = null,
-    onTransferTo: (String) -> Unit = {},
-    permissionRequired: Boolean = false,
-    onOpenIntegrations: (() -> Unit)? = null,
     closeButtonModifier: Modifier = Modifier,
 ) {
     val activeCast = castState.device.takeIf { Settings.shared.castEnabled && castState.status != CastConnectionStatus.DISCONNECTED }
     val availableCast = devices.filter { Settings.shared.castEnabled && it.id != activeCast?.id }
-    val peers = deviceState?.peers.orEmpty().filter { it.state == DeviceConnectManager.PeerState.CONNECTED }
-    val activePeer = peers.firstOrNull { it.id == syncState.targetId && it.id != deviceState?.localDeviceId }
-    val availablePeers = peers.filterNot { it.id == activePeer?.id }
-    val empty = activeCast == null && activePeer == null && availableCast.isEmpty() && availablePeers.isEmpty()
+    val empty = activeCast == null && availableCast.isEmpty()
     val connectingLabel = stringResource(Res.string.scrobble_connecting)
     Column(
         modifier.fillMaxWidth().verticalScrollWithDrag(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -123,10 +93,10 @@ fun ConnectedDevicesContent(
             }
         } else {
             DeviceSectionTitle(stringResource(Res.string.listen_together_connected))
-            if (activeCast == null && activePeer == null) {
+            if (activeCast == null) {
                 EmptyDeviceSection(stringResource(Res.string.no_device_connected))
             } else {
-                val count = (if (activeCast != null) 1 else 0) + (if (activePeer != null) 1 else 0)
+                val count = 1
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     activeCast?.let { device ->
                         ConnectedDeviceRow(
@@ -147,21 +117,10 @@ fun ConnectedDevicesContent(
                             connecting = castState.status == CastConnectionStatus.CONNECTING,
                         )
                     }
-                    activePeer?.let { peer ->
-                        ConnectedDeviceRow(
-                            name = peer.name,
-                            subtitle = stringResource(Res.string.app_name),
-                            icon = MetrolistIcons.Outlined.Devices,
-                            index = count - 1,
-                            count = count,
-                            connected = true,
-                            onClick = { deviceState?.localDeviceId?.let(onTransferTo) },
-                        )
-                    }
                 }
             }
             DeviceSectionTitle(stringResource(Res.string.available_devices))
-            if (availableCast.isEmpty() && availablePeers.isEmpty()) {
+            if (availableCast.isEmpty()) {
                 Text(
                     stringResource(Res.string.no_other_devices_nearby),
                     style = MaterialTheme.typography.bodyMedium,
@@ -170,7 +129,7 @@ fun ConnectedDevicesContent(
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    val count = availableCast.size + availablePeers.size
+                    val count = availableCast.size
                     availableCast.forEachIndexed { index, device ->
                         ConnectedDeviceRow(
                             device.name,
@@ -182,17 +141,6 @@ fun ConnectedDevicesContent(
                             onClick = { onDeviceClick(device) },
                         )
                     }
-                    availablePeers.forEachIndexed { index, peer ->
-                        ConnectedDeviceRow(
-                            peer.name,
-                            stringResource(Res.string.app_name),
-                            MetrolistIcons.Outlined.Devices,
-                            index + availableCast.size,
-                            count,
-                            enabled = !castState.isConnected && castState.status != CastConnectionStatus.CONNECTING,
-                            onClick = { onTransferTo(peer.id) },
-                        )
-                    }
                 }
             }
         }
@@ -200,63 +148,6 @@ fun ConnectedDevicesContent(
             ?.takeIf {
                 Settings.shared.castEnabled
             }?.let { Text(stringResource(it.stringResource), color = MaterialTheme.colorScheme.error) }
-        if (syncState.error != null || syncState.controllerIds.isNotEmpty()) DeviceConnectPlaybackStatus(syncState)
-        if (deviceState != null) {
-            val pairedDevices = deviceState.pairedDevices
-            if (pairedDevices.isNotEmpty()) {
-                var defaultDeviceId by Settings.shared::deviceConnectDefaultDeviceId
-                var showDefaults by remember { mutableStateOf(false) }
-                DeviceSectionTitle(stringResource(Res.string.device_connect_default_device))
-                Text(
-                    stringResource(Res.string.device_connect_default_device_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Box {
-                    TextButton(onClick = { showDefaults = true }, shapes = ButtonDefaults.shapes()) {
-                        Text(pairedDevices.firstOrNull { it.deviceId == defaultDeviceId }?.deviceName ?: stringResource(Res.string.none))
-                    }
-                    DropdownMenu(expanded = showDefaults, onDismissRequest = { showDefaults = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(Res.string.none)) },
-                            onClick = {
-                                defaultDeviceId = ""
-                                showDefaults = false
-                            },
-                        )
-                        pairedDevices.forEach { device ->
-                            DropdownMenuItem(
-                                text = { Text(device.deviceName) },
-                                onClick = {
-                                    defaultDeviceId = device.deviceId
-                                    showDefaults = false
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-            if (!deviceState.enabled && onEnableDeviceConnect != null) {
-                Button(onClick = onEnableDeviceConnect, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
-                    Text(
-                        stringResource(
-                            if (permissionRequired) Res.string.device_connect_grant_permission else Res.string.device_connect_enable,
-                        ),
-                    )
-                }
-            }
-            Text(
-                stringResource(Res.string.device_connect_pair_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (onOpenIntegrations != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .then(onOpenIntegrations?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
-                        .padding(vertical = 4.dp),
-            )
-        }
         Spacer(Modifier.height(8.dp))
     }
 }

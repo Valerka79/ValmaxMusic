@@ -19,8 +19,8 @@ import com.metrolist.shared.auth.requestDelegatedSessionResolution
 import com.metrolist.shared.auth.supportedYouTubeAuthCredential
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.toSongItem
-import com.metrolist.shared.deviceconnect.DeviceCrypto
-import com.metrolist.shared.deviceconnect.toBase64
+import com.metrolist.shared.crypto.DeviceCrypto
+import com.metrolist.shared.crypto.toBase64
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.moveSelection
 import com.metrolist.shared.settings.BlockedContent

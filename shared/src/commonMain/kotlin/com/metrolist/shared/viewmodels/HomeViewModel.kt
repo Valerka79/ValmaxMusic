@@ -10,7 +10,7 @@ import com.metrolist.shared.db.entities.toSongItem
 import com.metrolist.shared.db.entities.withoutHistoryArtistPlaceholder
 import com.metrolist.shared.db.historyChanges
 import com.metrolist.shared.db.refreshSpeedDialArtwork
-import com.metrolist.shared.deviceconnect.DeviceCrypto
+import com.metrolist.shared.crypto.DeviceCrypto
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.albums
 import com.metrolist.shared.generated.resources.filter_featured_playlists

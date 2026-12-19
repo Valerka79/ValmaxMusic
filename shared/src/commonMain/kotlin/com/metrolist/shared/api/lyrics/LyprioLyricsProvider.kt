@@ -6,7 +6,7 @@
 package com.metrolist.shared.api.lyrics
 
 import com.metrolist.shared.api.parseRetryAfter
-import com.metrolist.shared.deviceconnect.DeviceCrypto
+import com.metrolist.shared.crypto.DeviceCrypto
 import com.metrolist.shared.model.LyricsWithProvider
 import com.metrolist.shared.network.ExpectedHttpFailureStatusCodes
 import com.metrolist.shared.network.TextResponse

@@ -78,9 +78,6 @@ import com.metrolist.shared.constants.DesktopRenderBackendKey
 import com.metrolist.shared.constants.DesktopStoppedDownloadIdsJsonKey
 import com.metrolist.shared.constants.DesktopWindowPlacementKey
 import com.metrolist.shared.constants.DesktopWindowPositionKey
-import com.metrolist.shared.constants.DeviceConnectDefaultDeviceIdKey
-import com.metrolist.shared.constants.DeviceConnectExperimentalEnabledKey
-import com.metrolist.shared.constants.DeviceConnectServerPortKey
 import com.metrolist.shared.constants.DevtoolsBenchmarkClientsKey
 import com.metrolist.shared.constants.DevtoolsPlaybackClientKey
 import com.metrolist.shared.constants.DevtoolsUnlockedKey
@@ -722,12 +719,6 @@ class Settings(
     var listenTogetherSyncHostVolume by preference(true)
     var listenTogetherBlockedUsers by preference("")
 
-    var deviceConnectEnabled by preference(false)
-    var deviceConnectDeviceId by preference("")
-    var deviceConnectDeviceName by preference("")
-    var deviceConnectPairedDevices by preference("")
-    var deviceConnectDefaultDeviceId by preference(DeviceConnectDefaultDeviceIdKey, "")
-    var deviceConnectServerPort by preference(DeviceConnectServerPortKey, 0)
 
     var remoteApiEnabled by preference(RemoteApiEnabledKey, false)
     var remoteApiMcpEnabled by preference(RemoteApiMcpEnabledKey, false)
@@ -1462,12 +1453,9 @@ class Settings(
                     CollectionCoversKey,
                     IosCustomFontNameKey,
                     IosCustomFontRevisionKey,
-                    "deviceConnectEnabled",
-                    DeviceConnectExperimentalEnabledKey,
                     RemoteApiEnabledKey,
                     RemoteApiMcpEnabledKey,
                     RemoteApiAllowNetworkKey,
-                    "deviceConnectDeviceId",
                     "deviceConnectLastUsedDeviceId",
                     "listenTogetherAutoJoinPairedRoom",
                     "cachedAvailableUpdateJson",
@@ -1526,6 +1514,15 @@ enum class SettingType { STRING, BOOLEAN, INT, LONG, FLOAT }
 
 internal val retiredPortableSettingTypes =
     mapOf(
+        "deviceConnectEnabled" to SettingType.BOOLEAN,
+        "deviceConnectExperimentalEnabled" to SettingType.BOOLEAN,
+        "deviceConnectRequireApproval" to SettingType.BOOLEAN,
+        "deviceConnectDeviceId" to SettingType.STRING,
+        "deviceConnectDeviceName" to SettingType.STRING,
+        "deviceConnectPairedDevices" to SettingType.STRING,
+        "deviceConnectDefaultDeviceId" to SettingType.STRING,
+        "deviceConnectLastUsedDeviceId" to SettingType.STRING,
+        "deviceConnectServerPort" to SettingType.INT,
         "carLightsEnabled" to SettingType.BOOLEAN,
         "carLightsAutoConnect" to SettingType.BOOLEAN,
         "carLightsDeviceAddress" to SettingType.STRING,
