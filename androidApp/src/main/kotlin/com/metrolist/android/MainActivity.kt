@@ -120,7 +120,6 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_UPDATE_INSTALL_ATTEMPT = "update_install_attempt"
         const val ACTION_LOGIN = "top.valmax.music.action.LOGIN"
         const val ACTION_BACKUP_RESTORE = "top.valmax.music.action.BACKUP_RESTORE"
-        const val ACTION_RECOGNITION = "top.valmax.music.action.RECOGNITION"
         const val ACTION_OPEN_WIDGET_TARGET = "top.valmax.music.action.OPEN_WIDGET_TARGET"
         const val EXTRA_WIDGET_TARGET_TYPE = "widget_target_type"
         const val EXTRA_WIDGET_TARGET_ID = "widget_target_id"

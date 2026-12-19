@@ -18,7 +18,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.service.quicksettings.TileService
 import android.util.Log
 import android.webkit.WebView
 import androidx.compose.runtime.snapshotFlow
@@ -41,8 +40,6 @@ import com.metrolist.android.playback.DownloadService
 import com.metrolist.android.playback.MusicService
 import com.metrolist.android.playback.SongDownloadManager
 import com.metrolist.android.playlistimport.AndroidPlaylistImportNotifier
-import com.metrolist.android.quicksettings.MusicRecognizerTileService
-import com.metrolist.android.recognition.MusicRecognitionService
 import com.metrolist.android.ui.GlobalPlaybackNetworkMonitor
 import com.metrolist.android.update.AppUpdateManager
 import com.metrolist.android.utils.CrashHandler
@@ -54,8 +51,6 @@ import com.metrolist.android.widget.ExpressiveWidgetReceiver
 import com.metrolist.android.widget.MetrolistWidgetManager
 import com.metrolist.android.widget.MusicWidgetReceiver
 import com.metrolist.android.widget.PlaylistWidgetReceiver
-import com.metrolist.android.widget.RecognizerWidgetReceiver
-import com.metrolist.android.widget.RecognizerWidgets
 import com.metrolist.android.widget.TurntableWidgetReceiver
 import com.metrolist.android.widget.WidgetThemeConfig
 import com.metrolist.shared.auth.AuthManager
@@ -220,7 +215,6 @@ class App :
             ExpressiveWidgetReceiver::class.java,
             PlaylistWidgetReceiver::class.java,
             TurntableWidgetReceiver::class.java,
-            RecognizerWidgetReceiver::class.java,
         ).forEach { receiver ->
             val component = ComponentName(this, receiver)
             val ids = manager.getAppWidgetIds(component)
@@ -390,22 +384,6 @@ class App :
             SongLikeState.recoverDatabaseLikes(get<MusicDatabase>())
         }
         get<CoroutineScope>().launch(Dispatchers.IO) { SentryManager.reportPlaybackClientStats() }
-        get<CoroutineScope>().launch {
-            MusicRecognitionService.status.collect {
-                try {
-                    TileService.requestListeningState(this@App, ComponentName(this@App, MusicRecognizerTileService::class.java))
-                } catch (_: IllegalArgumentException) {
-                    // Android rejects tile refreshes from a profile that is not the current user.
-                } catch (error: SecurityException) {
-                    Timber.tag(TAG).w(error, "Quick Settings tile refresh denied for this app or profile")
-                }
-            }
-        }
-        get<CoroutineScope>().launch {
-            MusicRecognitionService.status.collectLatest {
-                RecognizerWidgets.update(this@App)
-            }
-        }
         observeWidgetThemeChanges()
         SongMetadataState.bind(get<MusicDatabase>(), get<CoroutineScope>())
         PendingPlaylistAdds.bind(get<MusicDatabase>(), get<CoroutineScope>())

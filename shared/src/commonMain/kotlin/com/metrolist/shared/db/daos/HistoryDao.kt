@@ -25,7 +25,6 @@ import com.metrolist.shared.db.entities.EventWithSong
 import com.metrolist.shared.db.entities.HistoryProvenance
 import com.metrolist.shared.db.entities.HistorySnapshot
 import com.metrolist.shared.db.entities.HistoryStatExclusion
-import com.metrolist.shared.db.entities.RecognitionHistory
 import com.metrolist.shared.db.entities.SearchHistory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDateTime
@@ -127,52 +126,6 @@ interface HistoryDao {
     @Transaction
     @Query("DELETE FROM search_history")
     suspend fun clearSearchHistory()
-
-    @Transaction
-    @Query("SELECT * FROM recognition_history ORDER BY recognizedAt DESC")
-    fun recognitionHistory(): Flow<List<RecognitionHistory>>
-
-    @Transaction
-    @Query(
-        """
-        SELECT * FROM recognition_history
-        WHERE instr(lower(title), lower(:query)) > 0 OR instr(lower(artist), lower(:query)) > 0
-        ORDER BY recognizedAt DESC
-        """,
-    )
-    fun searchRecognitionHistory(query: String): Flow<List<RecognitionHistory>>
-
-    @Transaction
-    @Query("DELETE FROM recognition_history")
-    suspend fun clearRecognitionHistory()
-
-    @Transaction
-    @Query("DELETE FROM recognition_history WHERE id = :id")
-    suspend fun deleteRecognitionHistoryById(id: Long)
-
-    @Transaction
-    @Query(
-        "UPDATE recognition_history SET liked = :liked WHERE trackId = :trackId OR (youtubeVideoId IS NOT NULL AND youtubeVideoId = :trackId)",
-    )
-    suspend fun updateRecognitionHistoryLikedByTrack(
-        trackId: String,
-        liked: Boolean,
-    )
-
-    @Transaction
-    @Query(
-        "UPDATE recognition_history SET youtubeVideoId = :youtubeVideoId WHERE trackId = :trackId AND (youtubeVideoId IS NULL OR youtubeVideoId = '')",
-    )
-    suspend fun updateRecognitionHistoryVideoId(
-        trackId: String,
-        youtubeVideoId: String,
-    )
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(recognitionHistory: RecognitionHistory): Long
-
-    @Delete
-    suspend fun delete(recognitionHistory: RecognitionHistory)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(event: Event): Long
