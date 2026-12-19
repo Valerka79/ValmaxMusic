@@ -347,7 +347,7 @@ fun ActiveLyricsLineContent(
     val romanizeAsMainSetting = Settings.shared.lyricsRomanizeAsMain
     val showOriginalLyrics = Settings.shared.lyricsShowOriginalLyrics
     val animationStyleSetting = Settings.shared.lyricsAnimationStyle
-    val showTranslations = Settings.shared.lyricsShowTranslations
+    val showTranslations = Settings.shared.isLyricsTranslationAvailable && Settings.shared.lyricsShowTranslations
     val syllableRomanizationSetting = Settings.shared.lyricsSyllableRomanizationEnabled
     val prep =
         remember(
@@ -1114,7 +1114,7 @@ internal fun InlineLyricsLine(
                 }
 
             val romanizeAsMainSetting = isRomanizationEnabled && Settings.shared.lyricsRomanizeAsMain
-            val showTranslations = Settings.shared.lyricsShowTranslations
+            val showTranslations = Settings.shared.isLyricsTranslationAvailable && Settings.shared.lyricsShowTranslations
             val translated =
                 remember(entry.translatedText, entry.text, origMainText, roman, showTranslations) {
                     entry.translatedText?.replace('\u00A0', ' ')?.trim()?.takeIf {

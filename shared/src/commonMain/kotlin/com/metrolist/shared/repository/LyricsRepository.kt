@@ -952,7 +952,7 @@ class LyricsRepository(
         val targetLanguage = lyricsTranslationTargetLanguage()
         val translationStyle = Settings.shared.lyricsAiTranslationMode
         val remoteTranslationAllowed = allowRemoteTranslation && (isOnline() || isLoopbackAiEndpoint())
-        val aiTranslationEnabled = Settings.shared.lyricsAiTranslationEnabled
+        val aiTranslationEnabled = Settings.shared.isLyricsTranslationAvailable && Settings.shared.lyricsAiTranslationEnabled
         val aiTranslationAvailable = aiTranslationEnabled && (hasAiTranslationCredentials() || forceAiTranslation)
         val refreshAiTranslation = skipTranslationCache && aiTranslationAvailable && remoteTranslationAllowed && targetLanguage.isNotBlank()
         val userLyrics = getUserLyrics(videoId)

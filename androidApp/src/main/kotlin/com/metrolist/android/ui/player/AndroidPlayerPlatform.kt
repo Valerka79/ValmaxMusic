@@ -334,9 +334,6 @@ class AndroidPlayerPlatform(
             onCopied = { Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show() },
             onDismiss = onDismiss,
             onOpenLyricsSettings = onOpenLyricsSettings,
-            onManualAiTranslationChange = { enabled ->
-                viewModel.setManualLyricsTranslation(enabled)
-            },
             onRefetch = { customTitle, customArtist ->
                 currentSong.let { song ->
                     val defaultArtist = song.artists.joinToString { it.name }
@@ -379,12 +376,6 @@ class AndroidPlayerPlatform(
                 currentSong.let { song -> viewModel.selectLyricsProviderResult(song.id, result) }
             },
             onShowLyricsOffset = onShowLyricsOffset,
-            onLyricsChanged = {
-                currentSong.let { song -> viewModel.refreshEditedLyrics(song.id) }
-            },
-            onNewAiTranslation = {
-                viewModel.setManualLyricsTranslation(enabled = true, skipTranslationCache = true)
-            },
         )
     }
 

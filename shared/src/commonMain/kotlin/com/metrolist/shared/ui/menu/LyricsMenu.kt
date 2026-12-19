@@ -33,23 +33,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.api.lyrics.LyricsUtils
 import com.metrolist.shared.generated.resources.Res
-import com.metrolist.shared.generated.resources.ai_translation_for_track
-import com.metrolist.shared.generated.resources.ai_translation_new_desc
-import com.metrolist.shared.generated.resources.ai_translation_new_title
 import com.metrolist.shared.generated.resources.cancel
 import com.metrolist.shared.generated.resources.copied
 import com.metrolist.shared.generated.resources.copy
-import com.metrolist.shared.generated.resources.edit
-import com.metrolist.shared.generated.resources.edit_lyrics
 import com.metrolist.shared.generated.resources.lyrics_offset
 import com.metrolist.shared.generated.resources.lyrics_romanization_show_original
 import com.metrolist.shared.generated.resources.lyrics_romanize_title
-import com.metrolist.shared.generated.resources.lyrics_show_translations
 import com.metrolist.shared.generated.resources.no_provider_results_found
 import com.metrolist.shared.generated.resources.offset_ms
 import com.metrolist.shared.generated.resources.open_lyrics_settings
@@ -68,7 +61,6 @@ import com.metrolist.shared.ui.components.Material3MenuItemData
 import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.PlayerMenuPrimaryActions
 import com.metrolist.shared.ui.components.PopupVisibility
-import com.metrolist.shared.ui.components.lyrics.LyricsEditorScreen
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.player.LocalPlayerPlatform
 import com.metrolist.shared.ui.utils.setText
@@ -87,26 +79,18 @@ fun LyricsMenu(
     onLoadProviders: (customTitle: String?, customArtist: String?) -> Unit,
     onSelectProvider: (LyricsProviderResult) -> Unit,
     onShowLyricsOffset: () -> Unit,
-    onLyricsChanged: () -> Unit,
-    onManualAiTranslationChange: ((Boolean) -> Unit)? = null,
     onWebSearch: ((String) -> Boolean)? = null,
-    onNewAiTranslation: (() -> Unit)? = null,
     onCopied: (() -> Unit)? = null,
     onOpenLyricsSettings: () -> Unit = {},
 ) {
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
 
-    var editorSong by remember { mutableStateOf(song.id to song.title) }
-    var showEditDialog by rememberSaveable { mutableStateOf(false) }
     var showProviderDialog by rememberSaveable { mutableStateOf(false) }
     var showSearchDialog by rememberSaveable { mutableStateOf(false) }
 
     val queryTitle = lyricsUiState.queryTitle ?: song.title
     val queryArtist = lyricsUiState.queryArtist ?: song.artists.joinToString { it.name }
-    var editText by rememberSaveable(
-        stateSaver = TextFieldValue.Saver,
-    ) { mutableStateOf(TextFieldValue(lyricsUiState.rawLyrics.orEmpty())) }
     val snackbarHostState = remember { SnackbarHostState() }
     val copiedMessage = stringResource(Res.string.copied)
     val romanizeAsMain = Settings.shared.isLyricsRomanizationActive && Settings.shared.lyricsRomanizeAsMain
@@ -116,23 +100,6 @@ fun LyricsMenu(
         } else {
             Settings.shared.lyricsRomanizationEnabled
         }
-    var manualAiTranslationChecked by remember(lyricsUiState.manualAiTranslationEnabled) {
-        mutableStateOf(lyricsUiState.manualAiTranslationEnabled)
-    }
-
-    PopupVisibility(visible = showEditDialog) {
-        LyricsEditorScreen(
-            songId = editorSong.first,
-            songTitle = editorSong.second,
-            rawLyrics = editText.text,
-            onChanged = onLyricsChanged,
-            onDismiss = {
-                showEditDialog = false
-                onDismiss()
-            },
-        )
-    }
-
     PopupVisibility(visible = showSearchDialog) {
         LyricsSearchDialog(
             initialTitle = queryTitle,
@@ -188,15 +155,6 @@ fun LyricsMenu(
                 actions =
                     listOf(
                         PlayerMenuAction(
-                            icon = MetrolistIcons.Outlined.Edit,
-                            title = stringResource(Res.string.edit),
-                            onClick = {
-                                editText = TextFieldValue(LyricsUtils.lyricsForEditing(lyricsUiState.rawLyrics, lyricsUiState.lyrics))
-                                editorSong = song.id to song.title
-                                showEditDialog = true
-                            },
-                        ),
-                        PlayerMenuAction(
                             icon = MetrolistIcons.Outlined.Cached,
                             title = stringResource(Res.string.refetch),
                             onClick = {
@@ -217,78 +175,6 @@ fun LyricsMenu(
             Material3MenuGroup(
                 items =
                     listOfNotNull(
-                        if (Settings.shared.lyricsAiTranslationEnabled || onNewAiTranslation != null) {
-                            Material3MenuItemData(
-                                title = { Text(stringResource(Res.string.ai_translation_for_track)) },
-                                icon = {
-                                    Icon(
-                                        imageVector = MetrolistIcons.Outlined.Translate,
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    if (Settings.shared.lyricsAiTranslationEnabled) {
-                                        manualAiTranslationChecked = !manualAiTranslationChecked
-                                        onManualAiTranslationChange?.invoke(manualAiTranslationChecked)
-                                    }
-                                },
-                                trailingContent = {
-                                    ExpressiveSwitch(
-                                        checked = manualAiTranslationChecked,
-                                        enabled = Settings.shared.lyricsAiTranslationEnabled,
-                                        onCheckedChange = {
-                                            manualAiTranslationChecked = it
-                                            onManualAiTranslationChange?.invoke(it)
-                                        },
-                                    )
-                                },
-                            )
-                        } else {
-                            null
-                        },
-                        onNewAiTranslation
-                            ?.takeIf { Settings.shared.lyricsAiTranslationEnabled && manualAiTranslationChecked }
-                            ?.let { translate ->
-                                Material3MenuItemData(
-                                    title = { Text(stringResource(Res.string.ai_translation_new_title)) },
-                                    description = { Text(stringResource(Res.string.ai_translation_new_desc)) },
-                                    icon = {
-                                        Icon(
-                                            imageVector = MetrolistIcons.Outlined.Cached,
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        translate()
-                                        onDismiss()
-                                    },
-                                )
-                            },
-                        if (lyricsUiState.lyrics.any {
-                                !it.translatedText.isNullOrBlank() || !it.backgroundTranslatedText.isNullOrBlank()
-                            }
-                        ) {
-                            Material3MenuItemData(
-                                title = { Text(stringResource(Res.string.lyrics_show_translations)) },
-                                icon = {
-                                    Icon(
-                                        imageVector = MetrolistIcons.Outlined.Translate,
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    Settings.shared.lyricsShowTranslations = !Settings.shared.lyricsShowTranslations
-                                },
-                                trailingContent = {
-                                    ExpressiveSwitch(
-                                        checked = Settings.shared.lyricsShowTranslations,
-                                        onCheckedChange = { Settings.shared.lyricsShowTranslations = it },
-                                    )
-                                },
-                            )
-                        } else {
-                            null
-                        },
                         Material3MenuItemData(
                             title = {
                                 Text(
