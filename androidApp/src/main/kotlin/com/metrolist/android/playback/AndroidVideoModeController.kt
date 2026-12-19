@@ -718,8 +718,7 @@ internal class AndroidVideoModeController(
     }
 
     private fun setVideoViewerVisible(visible: Boolean) {
-        Settings.shared.videoViewerVisible = visible
-        _isVideoViewerVisible.value = visible
+        _isVideoViewerVisible.value = visible && Settings.shared.musicVideoPlaybackEnabled
     }
 
     internal data class PlaybackTarget(

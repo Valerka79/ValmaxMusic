@@ -147,18 +147,6 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                     checked = settings.seekExtraSeconds,
                 ) { settings.seekExtraSeconds = it }
             }
-            switch(
-                id = "varispeed",
-                title = stringResource(Res.string.varispeed),
-                description = stringResource(Res.string.varispeed_description),
-                checked = settings.varispeed,
-            ) { enabled ->
-                settings.varispeed = enabled
-                if (enabled) {
-                    settings.playbackPitch = settings.playbackSpeed
-                    host.onFloatSettingChanged(SettingsChangeEffect.PLAYBACK_PITCH, settings.playbackPitch)
-                }
-            }
             if (host.platform == SettingsPlatform.ANDROID) {
                 switch(
                     id = "audioTrackPlaybackParams",
@@ -166,44 +154,6 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                     description = stringResource(Res.string.audio_track_playback_params_description),
                     checked = settings.audioTrackPlaybackParams,
                 ) { settings.audioTrackPlaybackParams = it }
-            }
-            if (host.platform == SettingsPlatform.DESKTOP) {
-                val playbackSpeed = host.playbackSpeedOverride ?: settings.playbackSpeed
-                inlineSlider(
-                    id = "playbackSpeed",
-                    title = stringResource(Res.string.playback_speed),
-                    description = host.playbackSpeedDescription,
-                    valueLabel = stringResource(Res.string.playback_speed_value, formatPlaybackSpeed(playbackSpeed)),
-                    value = playbackSpeed.coerceIn(0.5f, 2f),
-                    defaultValue = settings.defaultValue(settings::playbackSpeed),
-                    range = 0.5f..2f,
-                    steps = 29,
-                    enabled = host.playbackSpeedEnabled,
-                ) { value ->
-                    val rounded = (value * 20).roundToInt() / 20f
-                    settings.playbackSpeed = rounded
-                    host.onFloatSettingChanged(SettingsChangeEffect.PLAYBACK_SPEED, rounded)
-                    if (settings.varispeed) {
-                        settings.playbackPitch = rounded
-                        host.onFloatSettingChanged(SettingsChangeEffect.PLAYBACK_PITCH, rounded)
-                    }
-                }
-                if (!settings.varispeed) {
-                    val playbackPitchSemitones = playbackPitchToSemitones(settings.playbackPitch)
-                    inlineSlider(
-                        id = "playbackPitch",
-                        title = stringResource(Res.string.playback_pitch),
-                        valueLabel = formatPlaybackPitch(playbackPitchSemitones),
-                        value = playbackPitchSemitones,
-                        defaultValue = playbackPitchToSemitones(settings.defaultValue(settings::playbackPitch)),
-                        range = -12f..12f,
-                        steps = 479,
-                    ) { value ->
-                        val semitones = (value * 20).roundToInt() / 20f
-                        settings.playbackPitch = semitonesToPlaybackPitch(semitones)
-                        host.onFloatSettingChanged(SettingsChangeEffect.PLAYBACK_PITCH, settings.playbackPitch)
-                    }
-                }
             }
         }
         group("sound", stringResource(Res.string.settings_sound)) {

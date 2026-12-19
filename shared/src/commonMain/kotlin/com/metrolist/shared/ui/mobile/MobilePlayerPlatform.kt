@@ -48,7 +48,6 @@ import com.metrolist.shared.ui.menu.MediaMenuSheet
 import com.metrolist.shared.ui.menu.equalizerMenuAction
 import com.metrolist.shared.ui.menu.rememberDeleteUploadAction
 import com.metrolist.shared.ui.menu.songMediaMenuModel
-import com.metrolist.shared.ui.menu.tempoPitchMenuAction
 import com.metrolist.shared.ui.playback.LocalPlaybackController
 import com.metrolist.shared.ui.player.PlayerArtworkCrossfade
 import com.metrolist.shared.ui.player.PlayerPlatform
@@ -258,7 +257,6 @@ internal class MobilePlayerPlatform(
                                     },
                                     showDescription = false,
                                 ),
-                                tempoPitchMenuAction(varispeed = Settings.shared.varispeed) { showTempoPitch = true },
                                 playerSession?.let {
                                     PlayerMenuAction(
                                         icon = MetrolistIcons.Outlined.Bedtime,

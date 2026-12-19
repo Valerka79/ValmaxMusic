@@ -119,7 +119,6 @@ import com.metrolist.shared.ui.menu.dislikeMenuAction
 import com.metrolist.shared.ui.menu.equalizerMenuAction
 import com.metrolist.shared.ui.menu.rememberDeleteUploadAction
 import com.metrolist.shared.ui.menu.songPrimaryActions
-import com.metrolist.shared.ui.menu.tempoPitchMenuAction
 import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import com.metrolist.shared.ui.navigation.acceptsInput
 import com.metrolist.shared.ui.navigation.blockInput
@@ -548,7 +547,6 @@ fun PlayerMenu(
                                                     }
                                                 }
                                             }),
-                                            tempoPitchMenuAction(Settings.shared.varispeed) { showPlaybackSpeed = true },
                                             playerSession?.let {
                                                 PlayerMenuAction(
                                                     icon = MetrolistIcons.Outlined.Bedtime,

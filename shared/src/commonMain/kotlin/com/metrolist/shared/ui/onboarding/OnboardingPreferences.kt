@@ -32,10 +32,6 @@ fun OnboardingPreferences(
                 )
             }
 
-            OnboardingPage.PLAYBACK -> {
-                mapOf(SettingsPageId.PLAYER to setOf("musicVideoPlaybackEnabled"))
-            }
-
             else -> {
                 emptyMap()
             }

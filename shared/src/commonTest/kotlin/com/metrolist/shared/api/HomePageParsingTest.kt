@@ -688,9 +688,7 @@ class HomePageParsingTest {
                             .getHomeSectionsContinuation("next-page", loadAllPages = false)
                     assertEquals(sections, visible(continued))
 
-                    val restored = HomeUiState(data = page.sections, sections = page.sections).withoutBlockedContent()
-                    assertEquals(source, restored.sections.single { it.title == "Your shows" })
-                    Settings.shared.hidePodcasts = true
+                    val restored = HomeUiState(data = page.sections, sections = page.sections)
                     assertTrue(
                         restored
                             .withoutBlockedContent()
@@ -698,7 +696,6 @@ class HomePageParsingTest {
                             .flatMap { it.items }
                             .none { it is PodcastItem },
                     )
-                    Settings.shared.hidePodcasts = false
                 }
             }
         }

@@ -366,7 +366,8 @@ class Settings(
     var explicitOnly by preference(ExplicitOnlyKey, false)
     var hideVideoSongs by preference(false)
     var hideNonMusicalVideos by preference(HideNonMusicalVideosKey, false)
-    var hidePodcasts by preference(false)
+    private var storedHidePodcasts by preference("hidePodcasts", false)
+    val hidePodcasts: Boolean get() = true
     var hidePlaylistRecommendations by preference(HidePlaylistRecommendationsKey, false)
     var hideShortSongs by preference(HideShortSongsKey, false)
     var minimumSongDurationSeconds by preference(MinimumSongDurationSecondsKey, 30)
@@ -398,7 +399,8 @@ class Settings(
 
     var appLayout by preference(AppLayout.EXPRESS)
     var showMiniplayer by preference(false)
-    var videoViewerVisible by preference(VideoViewerVisibleKey, false)
+    private var storedVideoViewerVisible by preference(VideoViewerVisibleKey, false)
+    val videoViewerVisible: Boolean get() = false
     var playVideosInMiniPlayer by preference(PlayVideosInMiniPlayerKey, false)
     var showMiniPlayerPlaylistButton by preference(ShowMiniPlayerPlaylistButtonKey, true)
     var showMiniPlayerLikeButton by preference(ShowMiniPlayerLikeButtonKey, true)
@@ -770,7 +772,8 @@ class Settings(
     var animatedArtworkCacheSize by preference(AnimatedArtworkCacheSizeKey, 2048)
 
     var musicVideoCacheJson by preference(MusicVideoCacheJsonKey, "{}")
-    var musicVideoPlaybackEnabled by preference(MusicVideoPlaybackEnabledKey, true)
+    private var storedMusicVideoPlaybackEnabled by preference(MusicVideoPlaybackEnabledKey, true)
+    val musicVideoPlaybackEnabled: Boolean get() = false
     var musicVideoQuality by preference(MusicVideoQualityKey, MusicVideoQuality.AUTO)
     var youtubeCanvasQuality by preference(YouTubeCanvasQualityKey, MusicVideoQuality.P480)
     var youtubeCanvasMode by preference(YouTubeCanvasModeKey, YouTubeCanvasMode.SHORT_CLIPS)

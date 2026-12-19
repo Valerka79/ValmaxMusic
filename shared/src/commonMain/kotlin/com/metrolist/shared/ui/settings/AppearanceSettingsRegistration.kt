@@ -392,20 +392,6 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                         description = stringResource(Res.string.settings_mini_player_overview),
                     )
                 }
-                switch(
-                    id = "playVideosInMiniPlayer",
-                    title = stringResource(Res.string.appearance_play_videos_in_mini_player),
-                    description =
-                        stringResource(
-                            if (settings.musicVideoPlaybackEnabled) {
-                                Res.string.appearance_play_videos_in_mini_player_desc
-                            } else {
-                                Res.string.mini_player_video_prerequisite
-                            },
-                        ),
-                    enabled = settings.musicVideoPlaybackEnabled,
-                    checked = settings.playVideosInMiniPlayer,
-                ) { settings.playVideosInMiniPlayer = it }
             }
             group("tabs", stringResource(Res.string.appearance_navigation_tabs)) {
                 switch(
@@ -651,15 +637,6 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
             tone = SettingsTone.ROSE,
         ) {
             group("layout", stringResource(Res.string.layout)) {
-                if (host.platform != SettingsPlatform.IOS) videoPlaybackSettings(host)
-                switch(
-                    id = "showPlayerVideoButton",
-                    title = stringResource(Res.string.show_player_video_button),
-                    checked = settings.showPlayerVideoButton,
-                    enabled = settings.musicVideoPlaybackEnabled,
-                    description = stringResource(Res.string.settings_player_control_summary),
-                ) { settings.showPlayerVideoButton = it }
-
                 choice(
                     id = "playerThumbnailStyle",
                     title = stringResource(Res.string.player_thumbnail_style),
@@ -830,46 +807,6 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     ) { settings.enableAppleMusicArtistImages = it }
                 }
             }
-            if (host.platform == SettingsPlatform.ANDROID) {
-                group(
-                    "youtubeCanvas",
-                    stringResource(Res.string.youtube_video_canvas),
-                    enabled = settings.isCanvasEnabled && settings.musicVideoPlaybackEnabled,
-                ) {
-                    val canvasQualityChoices =
-                        MusicVideoQuality.entries.map { quality ->
-                            SettingsChoice(
-                                quality.name,
-                                if (quality == MusicVideoQuality.AUTO) {
-                                    stringResource(Res.string.music_video_quality_auto)
-                                } else {
-                                    stringResource(Res.string.music_video_quality_resolution, quality.name.drop(1))
-                                },
-                            )
-                        }
-                    val canvasModeChoices =
-                        listOf(
-                            SettingsChoice(YouTubeCanvasMode.SHORT_CLIPS.name, stringResource(Res.string.youtube_canvas_mode_short_clips)),
-                            SettingsChoice(YouTubeCanvasMode.FULL_VIDEO.name, stringResource(Res.string.youtube_canvas_mode_full_video)),
-                        )
-                    choice(
-                        id = "youtubeCanvasQuality",
-                        title = stringResource(Res.string.youtube_canvas_quality),
-                        description = stringResource(Res.string.youtube_canvas_quality_desc),
-                        valueLabel = canvasQualityChoices.first { it.id == settings.youtubeCanvasQuality.name }.label,
-                        choices = canvasQualityChoices,
-                        selectedChoiceId = settings.youtubeCanvasQuality.name,
-                    ) { settings.youtubeCanvasQuality = MusicVideoQuality.valueOf(it) }
-                    choice(
-                        id = "youtubeCanvasMode",
-                        title = stringResource(Res.string.youtube_canvas_mode),
-                        valueLabel = canvasModeChoices.first { it.id == settings.youtubeCanvasMode.name }.label,
-                        choices = canvasModeChoices,
-                        selectedChoiceId = settings.youtubeCanvasMode.name,
-                        description = stringResource(Res.string.settings_canvas_playback_summary),
-                    ) { settings.youtubeCanvasMode = YouTubeCanvasMode.valueOf(it) }
-                }
-            }
         }
     }
 
@@ -1000,44 +937,6 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     ) { settings.showMiniPlayerSubscribeButton = it }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SettingsGroupRegistryBuilder.videoPlaybackSettings(host: SharedSettingsHost) {
-    val settings = Settings.shared
-    val musicVideoQualityChoices =
-        MusicVideoQuality.entries.map { quality ->
-            SettingsChoice(
-                quality.name,
-                if (quality == MusicVideoQuality.AUTO) {
-                    stringResource(Res.string.music_video_quality_auto)
-                } else {
-                    stringResource(Res.string.music_video_quality_resolution, quality.name.drop(1))
-                },
-            )
-        }
-    switch(
-        id = "musicVideoPlaybackEnabled",
-        title = stringResource(Res.string.play_music_videos),
-        description = stringResource(Res.string.play_music_videos_description),
-        checked = settings.musicVideoPlaybackEnabled,
-    ) { enabled ->
-        settings.musicVideoPlaybackEnabled = enabled
-        host.onSettingChanged(SettingsChangeEffect.VIDEO_PLAYBACK, enabled)
-    }
-    choice(
-        id = "musicVideoQuality",
-        title = stringResource(Res.string.music_video_quality),
-        description = stringResource(Res.string.music_video_quality_desc),
-        valueLabel = musicVideoQualityChoices.firstOrNull { it.id == settings.musicVideoQuality.name }?.label,
-        choices = musicVideoQualityChoices,
-        selectedChoiceId = settings.musicVideoQuality.name,
-        enabled = settings.musicVideoPlaybackEnabled,
-    ) { choiceId ->
-        runCatching { MusicVideoQuality.valueOf(choiceId) }.getOrNull()?.let {
-            settings.musicVideoQuality = it
         }
     }
 }

@@ -16,6 +16,22 @@ import com.russhwolf.settings.Settings as MultiplatformSettings
 
 class LegacySettingsMigrationTest {
     @Test
+    fun slimSuppressesPodcastAndVideoUiWithoutOverwritingRestoredPreferences() {
+        val backing = MapSettings()
+        backing.putBoolean("hidePodcasts", false)
+        backing.putBoolean("musicVideoPlaybackEnabled", true)
+        backing.putBoolean("videoViewerVisible", true)
+        val settings = Settings(backing)
+        assertTrue(settings.hidePodcasts)
+        assertFalse(settings.hideVideoSongs)
+        assertFalse(settings.musicVideoPlaybackEnabled)
+        assertFalse(settings.videoViewerVisible)
+        assertFalse(backing.getBoolean("hidePodcasts", true))
+        assertTrue(backing.getBoolean("musicVideoPlaybackEnabled", false))
+        assertTrue(backing.getBoolean("videoViewerVisible", false))
+    }
+
+    @Test
     fun legacyLocaleSentinelsAreRepairedEvenAfterEarlierMigrations() {
         for (version in listOf(0, 2, 11, 14)) {
             for (sentinel in listOf("SYSTEM_DEFAULT", "system", "SYSTEM")) {

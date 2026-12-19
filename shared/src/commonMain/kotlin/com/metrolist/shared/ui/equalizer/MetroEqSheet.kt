@@ -25,12 +25,10 @@ import com.metrolist.shared.generated.resources.equalizer
 import com.metrolist.shared.generated.resources.playback_speed
 import com.metrolist.shared.generated.resources.tempo_and_pitch
 import com.metrolist.shared.ui.components.ModalBottomSheet
-import com.metrolist.shared.ui.components.PlayerMenuActionGroup
 import com.metrolist.shared.ui.components.SheetCloseButton
 import com.metrolist.shared.ui.components.SheetHeader
 import com.metrolist.shared.ui.components.rememberModalSheetState
 import com.metrolist.shared.ui.icons.MetrolistIcons
-import com.metrolist.shared.ui.menu.tempoPitchMenuAction
 import com.metrolist.shared.ui.navigation.PredictiveNavigationContent
 import org.jetbrains.compose.resources.stringResource
 
@@ -88,11 +86,6 @@ fun MetroEqSheet(
                             rememberProfilePicker = rememberProfilePicker,
                             isAudioProcessingAvailable = isAudioProcessingAvailable,
                             initialAutoEqSearch = initialAutoEqSearch,
-                        )
-                    }
-                    Box(Modifier.padding(16.dp)) {
-                        PlayerMenuActionGroup(
-                            actions = listOf(tempoPitchMenuAction(varispeed) { showTempoPitch = true }),
                         )
                     }
                 }

@@ -202,7 +202,6 @@ import com.metrolist.android.ui.screens.IntegrationsScreen
 import com.metrolist.android.ui.screens.LibraryScreen
 import com.metrolist.android.ui.screens.LoginScreen
 import com.metrolist.android.ui.screens.PlaylistScreen
-import com.metrolist.android.ui.screens.PodcastScreen
 import com.metrolist.android.ui.screens.SearchScreen
 import com.metrolist.android.ui.screens.SettingsScreen
 import com.metrolist.android.ui.screens.settings.AndroidAboutScreen
@@ -1198,9 +1197,7 @@ fun MetrolistApp(
                                 navigator.navigate(Screen.Artist(destination.id))
                             }
 
-                            is IncomingDestination.Podcast -> {
-                                navigator.navigate(Screen.Podcast(destination.id))
-                            }
+                            is IncomingDestination.Podcast -> Unit
 
                             is IncomingDestination.Playlist -> {
                                 navigator.navigate(Screen.Playlist(destination.id))
@@ -2540,11 +2537,7 @@ fun getEntryProvider(
         }
 
         entry<Screen.Podcast>(metadata = navTabMetadata) { podcast ->
-            PodcastScreen(
-                podcastId = podcast.id,
-                onNavigateBack = { navigator.goBack() },
-                onChannelClick = { navigator.navigate(Screen.Artist(it)) },
-            )
+            LaunchedEffect(podcast.id) { navigator.goBack() }
         }
 
         entry<Screen.AutoPlaylist>(metadata = navTabMetadata) { autoPlaylist ->
