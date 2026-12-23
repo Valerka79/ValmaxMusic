@@ -508,7 +508,7 @@
     <string name="settings_reset_download_folder_summary">Використовувати типову теку для завантажених пісень</string>
     <string name="settings_diagnostic_logs_summary">Читайте й копіюйте журнал діагностики застосунку</string>
     <string name="settings_log_directory_summary">Переглядайте збережені журнали у файловому менеджері</string>
-    <string name="settings_check_releases_summary">Перевірте наявність новішої версії Valmax Music на GitHub</string>
+    <string name="settings_check_releases_summary">Перевірте наявність новішої версії Valmax Music Slim на VALMAX</string>
     <string name="settings_share_apk_summary">Поділитися пакетом установленого застосунку як файлом</string>
     <string name="settings_system_font_summary">Використовувати шрифт операційної системи</string>
     <string name="settings_thumbnail_shape_summary">Виберіть форму обкладинок у розгорнутому плеєрі</string>
@@ -871,7 +871,7 @@
     <string name="import_tidal_picker_title">Вибрати з бібліотеки Tidal</string>
     <string name="backup_sensitive_message">Резервні копії містять ваші ключі API, облікові дані, файли cookie для автентифікації, токени сеансів та інші конфіденційні відомості. Кожен, хто має цей файл, може отримати доступ до ваших акаунтів. Зберігайте його в безпечному місці. Ніколи й нікому не передавайте його.</string>
     <string name="restore_backup">Відновити з резервної копії</string>
-    <string name="updates_digest_failed">Контрольна сума завантаженого оновлення не збігається з указаною на GitHub.</string>
+    <string name="updates_digest_failed">Контрольна сума завантаженого оновлення не збігається з указаною на VALMAX.</string>
     <string name="listen_together_guest_choice_title">Спільне прослуховування</string>
     <string name="restore_hidden_item_title">Показувати знову?</string>
     <string name="updates_notifications">Сповіщення про оновлення</string>

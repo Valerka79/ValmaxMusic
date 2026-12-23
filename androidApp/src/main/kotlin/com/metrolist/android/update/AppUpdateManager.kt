@@ -59,26 +59,26 @@ data class GitHubRelease(
     @SerialName("html_url") val htmlUrl: String,
     @SerialName("target_commitish") val targetCommit: String? = null,
     val assets: List<GitHubReleaseAsset> = emptyList(),
+    val channel: String? = null,
+    @SerialName("version_code") val versionCode: Int? = null,
 ) {
     val version: String get() = tagName.removePrefix("v")
     val isNightly: Boolean get() = tagName == NIGHTLY_TAG && !draft
 
-    /** Nightlies share one tag, so their package digest tells them apart. */
-    val updateKey: String get() = if (isNightly) "$NIGHTLY_TAG:${apk?.digest}" else version
+    /** A new locally built APK may share an upstream version; its Android version code identifies it. */
+    val updateKey: String get() = "$SLIM_CHANNEL:${versionCode ?: 0}:${apk?.digest.orEmpty()}"
     val isPublishedStable: Boolean
         get() = !draft && !prerelease && ReleaseVersion.parse(tagName)?.prerelease?.isEmpty() == true
+    val isSlimRelease: Boolean
+        get() = isPublishedStable && !isNightly && channel == SLIM_CHANNEL &&
+            versionCode != null && versionCode > 0 && htmlUrl == SLIM_ROOT && apk != null
     val apk: GitHubReleaseAsset?
         get() {
-            val candidates =
-                assets.filter { asset ->
-                    asset.state == "uploaded" &&
-                        asset.name.endsWith(".apk", ignoreCase = true) &&
-                        BLOCKED_APK_MARKERS.none { marker -> asset.name.contains(marker, ignoreCase = true) }
-                }
-            val preferredNames =
-                PREFERRED_APK_NAMES + listOf("valmaxmusic-android-$version.apk", "valmaxmusic-android-$version-universal.apk")
-            return preferredNames.firstNotNullOfOrNull { preferred ->
-                candidates.singleOrNull { it.name.equals(preferred, ignoreCase = true) }
+            if (channel != SLIM_CHANNEL || !SLIM_VERSION.matches(version) || tagName != "v$version") return null
+            val expected = "ValmaxMusic-Slim-$version.apk"
+            return assets.singleOrNull { it.name == expected }?.takeIf { asset ->
+                asset.state == "uploaded" && asset.size in 1L..MAX_SLIM_APK_BYTES &&
+                    asset.downloadUrl == SLIM_ROOT + expected && asset.digest?.matches(SHA256_DIGEST) == true
             }
         }
 }
@@ -127,11 +127,11 @@ enum class UpdateFailure { CHECK, NO_APK, DOWNLOAD, DIGEST, INSTALL }
 
 object AppUpdateManager {
     const val CHANNEL_ID = "updates"
-    private const val RELEASES_URL = "https://api.github.com/repos/Valerka79/ValmaxMusic/releases?per_page=50"
+    private const val RELEASES_URL = SLIM_ROOT + "releases.json"
     private const val NOTIFICATION_ID = 1400
     private const val INSTALL_RESULT_NOTIFICATION_ID = 1401
     private const val INSTALL_PROMPT_NOTIFICATION_ID = 1402
-    private const val MAX_APK_BYTES = 512L * 1024 * 1024
+    private const val MAX_APK_BYTES = MAX_SLIM_APK_BYTES
     private const val MIN_FREE_SPACE_BYTES = 16L * 1024 * 1024
 
     val currentVersion: String = BuildConfig.VERSION_NAME
@@ -139,6 +139,8 @@ object AppUpdateManager {
     private val client =
         sharedOkHttpClient
             .newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build()
     private val json = Json { ignoreUnknownKeys = true }
     private val mutableState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
@@ -294,28 +296,23 @@ object AppUpdateManager {
                         Request
                             .Builder()
                             .url(RELEASES_URL)
-                            .header("Accept", "application/vnd.github+json")
-                            .header("X-GitHub-Api-Version", "2022-11-28")
+                            .header("Accept", "application/json")
                             .header("User-Agent", "ValmaxMusic/${BuildConfig.VERSION_NAME}")
                             .build()
                     val allReleases =
                         client.newCall(request).execute().use { response ->
-                            check(response.isSuccessful) { "GitHub returned ${response.code}" }
-                            json.decodeFromString<List<GitHubRelease>>(checkNotNull(response.body).string())
+                            check(response.isSuccessful) { "VALMAX returned ${response.code}" }
+                            val source = checkNotNull(response.body).source()
+                            check(!source.request(MAX_SLIM_FEED_BYTES + 1)) { "VALMAX release feed too large" }
+                            json.decodeFromString<List<GitHubRelease>>(source.readUtf8())
                         }
-                    val publicReleases =
-                        allReleases
-                            .filter { release -> release.isPublishedStable && !release.isNightly }
-                            .sortedWith { left, right -> compareVersions(right.version, left.version) }
+                    val publicReleases = validateSlimFeed(allReleases)
                     mutableReleases.value = publicReleases
                     if (!crashRecovery) Settings.shared.cachedUpdateReleasesJson = json.encodeToString(publicReleases)
                     val now = System.currentTimeMillis()
                     if (!crashRecovery) Settings.shared.lastUpdateCheckTimestamp = now
                     val update =
-                        publicReleases.firstOrNull { release ->
-                            release.isPublishedStable &&
-                                compareVersions(release.version, currentVersion) > 0
-                        }
+                        latestSlimUpdate(publicReleases, BuildConfig.VERSION_CODE)
                     if (!crashRecovery) Settings.shared.cachedAvailableUpdateJson = update?.let { json.encodeToString(it) }.orEmpty()
                     val nextState = if (update == null) AppUpdateState.UpToDate(now) else AppUpdateState.Available(update)
                     if (preserveInstallError) {
@@ -343,7 +340,7 @@ object AppUpdateManager {
         release: GitHubRelease,
         crashRecovery: Boolean = false,
     ) {
-        if (release.isNightly) return
+        if (!release.isSlimRelease || (release.versionCode ?: 0) <= BuildConfig.VERSION_CODE) return
         downloadOnce(context, release, crashRecovery)
     }
 
@@ -372,8 +369,8 @@ object AppUpdateManager {
                 check(asset.size in 1..MAX_APK_BYTES) { "Invalid update size" }
                 val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
                 updateDir.listFiles()?.forEach(File::delete)
-                val partial = File(updateDir, "ValmaxMusic-${release.version}.apk.part")
-                val output = File(updateDir, "ValmaxMusic-${release.version}.apk")
+                val partial = File(updateDir, "ValmaxMusic-Slim-${release.version}.apk.part")
+                val output = File(updateDir, "ValmaxMusic-Slim-${release.version}.apk")
                 val request =
                     Request
                         .Builder()
@@ -419,7 +416,7 @@ object AppUpdateManager {
                 }
                 check(partial.renameTo(output)) { "Could not finalize update" }
                 // Android's installer still rejects an update signed by a different key.
-                if (!verifyApkIdentity(context, output)) {
+                if (!verifyApkIdentity(context, output, release)) {
                     output.delete()
                     mutableState.value = AppUpdateState.Error(UpdateFailure.DIGEST, release)
                     return@runCatching
@@ -541,7 +538,9 @@ object AppUpdateManager {
             cancelInstallPromptNotification(context)
             cancelInstallResultNotification(context)
             mutableState.value = downloaded.copy(installing = true)
-            if (!downloaded.file.isFile || !verifyApkIdentity(context, downloaded.file)) {
+            if (!downloaded.file.isFile || !verifyDigest(downloaded.file, downloaded.release.apk?.digest) ||
+                !verifyApkIdentity(context, downloaded.file, downloaded.release)
+            ) {
                 downloaded.file.delete()
                 mutableState.value = AppUpdateState.Available(downloaded.release)
                 return@withContext false
@@ -868,7 +867,7 @@ object AppUpdateManager {
     fun pendingReleaseForInstalledVersion(): GitHubRelease? =
         runCatching { json.decodeFromString<GitHubRelease>(Settings.shared.pendingUpdateReleaseJson) }
             .getOrNull()
-            ?.takeIf { it.version == BuildConfig.VERSION_NAME.removePrefix("v") }
+            ?.takeIf { it.isSlimRelease && it.versionCode == BuildConfig.VERSION_CODE && it.version == currentVersion.removePrefix("v") }
 
     fun clearPendingRelease() {
         Settings.shared.pendingUpdateReleaseJson = ""
@@ -878,18 +877,16 @@ object AppUpdateManager {
         runCatching { json.decodeFromString<GitHubRelease>(Settings.shared.cachedAvailableUpdateJson) }
             .getOrNull()
             ?.takeIf {
-                it.isPublishedStable &&
-                    !it.isNightly &&
-                    compareVersions(it.version, currentVersion) > 0
+                it.isSlimRelease && (it.versionCode ?: 0) > BuildConfig.VERSION_CODE
             }
 
     private fun cachedReleases(): List<GitHubRelease> =
         runCatching { json.decodeFromString<List<GitHubRelease>>(Settings.shared.cachedUpdateReleasesJson) }
             .getOrDefault(emptyList())
-            .filter { it.isPublishedStable && !it.isNightly }
+            .filter { it.isSlimRelease }
 
     fun releaseForInstalledVersion(): GitHubRelease? =
-        mutableReleases.value.firstOrNull { it.version == BuildConfig.VERSION_NAME.removePrefix("v") }
+        mutableReleases.value.firstOrNull { it.isSlimRelease && it.versionCode == BuildConfig.VERSION_CODE && it.version == currentVersion.removePrefix("v") }
 
     private suspend fun notifyAvailable(
         context: Context,
@@ -949,6 +946,7 @@ object AppUpdateManager {
     internal fun verifyApkIdentity(
         context: Context,
         file: File,
+        release: GitHubRelease,
     ): Boolean =
         runCatching {
             val packageManager = context.packageManager
@@ -960,9 +958,17 @@ object AppUpdateManager {
                     @Suppress("DEPRECATION")
                     PackageManager.GET_SIGNATURES
                 }
-            val archive = packageManager.getPackageArchiveInfo(file.absolutePath, flags) ?: return false
+            val archive = packageManager.getPackageArchiveInfo(file.absolutePath, flags or PackageManager.GET_META_DATA) ?: return false
             if (archive.packageName != context.packageName) return false
             val installed = packageManager.getPackageInfo(context.packageName, flags)
+            if (!matchesSlimIdentity(
+                    archive.applicationInfo?.metaData?.getString(SLIM_MARKER),
+                    archive.versionName,
+                    androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(archive),
+                    androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(installed),
+                    release,
+                )
+            ) return false
             signerDigestsMatch(
                 installedCurrentSigners = installed.currentSignerBytes(),
                 archiveCurrentSigners = archive.currentSignerBytes(),
@@ -1011,11 +1017,26 @@ object AppUpdateManager {
 }
 
 private const val CHECK_INTERVAL_MILLIS = 60 * 60 * 1_000L
-private const val CACHE_SOURCE = "github-releases-valmax-v2"
-private val PREFERRED_APK_NAMES =
-    listOf(
-        "ValmaxMusic.apk",
-        "ValmaxMusic-Android-release.apk",
-        "androidApp-release.apk",
-    )
-private val BLOCKED_APK_MARKERS = listOf("debug", "unsigned", "unaligned", "test", "benchmark")
+private const val CACHE_SOURCE = "valmax-slim-feed-v1"
+private const val SLIM_CHANNEL = "valmax-music-slim"
+private const val SLIM_ROOT = "https://valmax.top/music-slim/"
+private const val SLIM_MARKER = "top.valmax.music.RELEASE_CHANNEL"
+private const val MAX_SLIM_APK_BYTES = 32L * 1024 * 1024
+private const val MAX_SLIM_FEED_BYTES = 256L * 1024
+private val SLIM_VERSION = Regex("""^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\+valmax\.[1-9]\d*)?$""")
+private val SHA256_DIGEST = Regex("sha256:[0-9a-fA-F]{64}")
+
+internal fun validateSlimFeed(releases: List<GitHubRelease>): List<GitHubRelease> {
+    check(releases.size <= 50 && releases.all { it.isSlimRelease }) { "Invalid VALMAX Slim release" }
+    check(releases.map { it.versionCode }.toSet().size == releases.size) { "Duplicate version code" }
+    check(releases.map { it.version }.toSet().size == releases.size) { "Duplicate version" }
+    return releases.sortedByDescending { it.versionCode }
+}
+
+internal fun latestSlimUpdate(releases: List<GitHubRelease>, installedVersionCode: Int): GitHubRelease? =
+    validateSlimFeed(releases).firstOrNull { (it.versionCode ?: 0) > installedVersionCode }
+
+internal fun matchesSlimIdentity(
+    marker: String?, versionName: String?, versionCode: Long, installedVersionCode: Long, release: GitHubRelease,
+): Boolean = release.isSlimRelease && marker == SLIM_CHANNEL && versionName == release.version &&
+    versionCode == release.versionCode?.toLong() && versionCode > installedVersionCode

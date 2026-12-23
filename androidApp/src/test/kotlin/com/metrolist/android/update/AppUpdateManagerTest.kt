@@ -7,34 +7,67 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppUpdateManagerTest {
-    @Test
-    fun apkSelectionPicksTheUniversalApk() {
-        assertEquals("ValmaxMusic.apk", releaseWithAssets("ValmaxMusic.apk", "valmaxmusic-android-14.0.0-arm64-v8a.apk").apk?.name)
-        assertEquals(
-            "ValmaxMusic.apk",
-            releaseWithAssets("ValmaxMusic-izzy.apk", "ValmaxMusic-with-Google-Cast.apk", "ValmaxMusic.apk").apk?.name,
+    private fun release(version: String = "14.2.0+valmax.1", code: Int = 163): GitHubRelease {
+        val filename = "ValmaxMusic-Slim-$version.apk"
+        return GitHubRelease(
+            tagName = "v$version", htmlUrl = "https://valmax.top/music-slim/",
+            channel = "valmax-music-slim", versionCode = code,
+            assets = listOf(GitHubReleaseAsset(filename, "uploaded", 16_500_000,
+                digest = "sha256:" + "a".repeat(64), downloadUrl = "https://valmax.top/music-slim/$filename")),
         )
-        assertEquals("valmaxmusic-android-14.0.0.apk", releaseWithAssets("valmaxmusic-android-14.0.0.apk").apk?.name)
-        assertEquals("valmaxmusic-android-14.0.0-universal.apk", releaseWithAssets("valmaxmusic-android-14.0.0-universal.apk").apk?.name)
     }
 
     @Test
-    fun apkSelectionRejectsAbiSpecificIncompleteAndAmbiguousAssets() {
-        assertNull(releaseWithAssets("valmaxmusic-android-14.0.0-arm64-v8a.apk").apk)
-        assertNull(releaseWithAssets("valmaxmusic-android-14.0.0-debug.apk").apk)
-        assertNull(releaseWithAssets("valmaxmusic-android-13.0.0.apk").apk)
-        assertNull(releaseWithAssets("unknown.apk").apk)
-        val incomplete = releaseWithAssets("ValmaxMusic.apk")
-        assertNull(incomplete.copy(assets = incomplete.assets.map { it.copy(state = "new") }).apk)
-        assertNull(releaseWithAssets("ValmaxMusic.apk", "VALMAXMUSIC.APK").apk)
+    fun apkSelectionAcceptsOnlyVerifiedSlimAssetFromValmax() {
+        val r = release()
+        val a = r.assets.single()
+        assertEquals("ValmaxMusic-Slim-14.2.0+valmax.1.apk", r.apk?.name)
+        assertTrue(r.isSlimRelease)
+        listOf(
+            a.copy(name = "ValmaxMusic.apk"), a.copy(name = "ValmaxMusic-Android-release.apk"),
+            a.copy(name = "ValmaxMusic-Slim-14.2.0+valmax.1-test.apk"),
+            a.copy(state = "new"), a.copy(digest = null), a.copy(digest = "md5:123"),
+            a.copy(size = 0), a.copy(size = 50_000_000),
+            a.copy(downloadUrl = "https://example.com/" + a.name),
+            a.copy(downloadUrl = "https://valmax.top/keyboard/" + a.name),
+            a.copy(downloadUrl = "http://valmax.top/music-slim/" + a.name),
+            a.copy(downloadUrl = a.downloadUrl + "?redirect=1"),
+        ).forEach { assertNull(r.copy(assets = listOf(it)).apk) }
+        assertNull(r.copy(assets = listOf(a, a)).apk)
+        assertFalse(r.copy(channel = null).isSlimRelease)
+        assertFalse(r.copy(channel = "full").isSlimRelease)
+        assertFalse(r.copy(versionCode = null).isSlimRelease)
+        assertFalse(r.copy(draft = true).isSlimRelease)
+        assertFalse(r.copy(prerelease = true).isSlimRelease)
+        assertFalse(r.copy(htmlUrl = "https://github.com/Valerka79/ValmaxMusic").isSlimRelease)
+        assertFalse(release("nightly").isSlimRelease)
+        assertFalse(release("../../other").isSlimRelease)
     }
 
-    private fun releaseWithAssets(vararg names: String) =
-        GitHubRelease(
-            tagName = "v14.0.0",
-            htmlUrl = "https://github.com/Valerka79/ValmaxMusic/releases/tag/v14.0.0",
-            assets = names.map { GitHubReleaseAsset(it, "uploaded", 100, downloadUrl = "https://example.com/$it") },
-        )
+    @Test
+    fun updateSelectionUsesVersionCodeAndRejectsAmbiguousFeeds() {
+        val older = release("14.2.0+valmax.1", 163)
+        val newer = release("14.2.0+valmax.2", 164)
+        assertEquals(newer, latestSlimUpdate(listOf(older, newer), 162))
+        assertEquals(newer, latestSlimUpdate(listOf(older, newer), 163))
+        assertNull(latestSlimUpdate(listOf(older, newer), 164))
+        assertNull(latestSlimUpdate(emptyList(), 162))
+        assertTrue(runCatching { validateSlimFeed(listOf(older, older)) }.isFailure)
+        assertTrue(runCatching { validateSlimFeed(listOf(older, newer.copy(versionCode = 163))) }.isFailure)
+        assertTrue(runCatching { validateSlimFeed(listOf(older, older.copy(versionCode = 164))) }.isFailure)
+        assertTrue(runCatching { validateSlimFeed(listOf(older, newer.copy(channel = "full"))) }.isFailure)
+    }
+
+    @Test
+    fun archiveMustDeclareSlimAndMatchFeedVersionAndBeNewer() {
+        val r = release()
+        assertTrue(matchesSlimIdentity("valmax-music-slim", r.version, 163L, 162L, r))
+        assertFalse(matchesSlimIdentity(null, r.version, 163L, 162L, r))
+        assertFalse(matchesSlimIdentity("full", r.version, 163L, 162L, r))
+        assertFalse(matchesSlimIdentity("valmax-music-slim", "14.2.1", 163L, 162L, r))
+        assertFalse(matchesSlimIdentity("valmax-music-slim", r.version, 162L, 161L, r))
+        assertFalse(matchesSlimIdentity("valmax-music-slim", r.version, 163L, 163L, r))
+    }
 
     @Test
     fun apkSignerMustMatchCurrentSignerOrProveForwardRotation() {

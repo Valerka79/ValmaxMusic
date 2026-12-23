@@ -973,7 +973,7 @@
     <string name="updates_channel_name">App updates</string>
     <string name="updates_channel_description">Notifications about new Valmax Music versions</string>
     <string name="updates_download_failed">The update could not be downloaded.</string>
-    <string name="updates_digest_failed">The downloaded update did not match GitHub\u0027s checksum.</string>
+    <string name="updates_digest_failed">The downloaded update did not match VALMAX\u0027s checksum.</string>
     <string name="updates_installer_failed">Android\u0027s package installer is unavailable or app installation is restricted on this device.</string>
     <string name="updates_release_unavailable">This release does not include a compatible APK.</string>
     <string name="updates_release_notes_title">What\u0027s new in Valmax Music %1$s</string>
@@ -2876,7 +2876,7 @@
     <string name="crash_updates_check" translatable="false">Check for updates</string>
     <string name="crash_updates_checking" translatable="false">Checking for updates…</string>
     <string name="crash_updates_date" translatable="false">Date</string>
-    <string name="crash_updates_digest_failed" translatable="false">The downloaded update did not match GitHub\u0027s checksum.</string>
+    <string name="crash_updates_digest_failed" translatable="false">The downloaded update did not match VALMAX\u0027s checksum.</string>
     <string name="crash_updates_download_failed" translatable="false">The update could not be downloaded.</string>
     <string name="crash_updates_error" translatable="false">Couldn\u0027t check for updates</string>
     <string name="crash_updates_install" translatable="false">Install</string>
@@ -2991,7 +2991,7 @@
     <string name="settings_reset_download_folder_summary">Use the default folder for downloaded songs</string>
     <string name="settings_diagnostic_logs_summary">Read and copy the app's diagnostic log</string>
     <string name="settings_log_directory_summary">Browse saved log files in your file manager</string>
-    <string name="settings_check_releases_summary">Check GitHub for a newer Valmax Music release</string>
+    <string name="settings_check_releases_summary">Check VALMAX for a newer Valmax Music Slim release</string>
     <string name="settings_share_apk_summary">Share the installed app package as a file</string>
     <string name="settings_system_font_summary">Use the font supplied by your operating system</string>
     <string name="settings_thumbnail_shape_summary">Choose the shape of artwork in the expanded player</string>

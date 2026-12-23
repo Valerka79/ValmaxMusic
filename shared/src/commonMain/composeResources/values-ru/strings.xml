@@ -609,7 +609,7 @@
     <string name="updates_channel_name">Обновления приложения</string>
     <string name="updates_channel_description">Уведомления о новых версиях Valmax Music</string>
     <string name="updates_download_failed">Не удалось скачать обновление.</string>
-    <string name="updates_digest_failed">Загруженное обновление не совпало с контрольной суммой GitHub.</string>
+    <string name="updates_digest_failed">Загруженное обновление не совпало с контрольной суммой VALMAX.</string>
     <string name="updates_installer_failed">Установщик пакетов Android недоступен или установка приложений ограничена на этом устройстве.</string>
     <string name="updates_release_unavailable">В этом релизе нет совместимого APK.</string>
     <string name="updates_release_notes_title">Что нового в Valmax Music %1$s</string>
@@ -2091,7 +2091,7 @@
     <string name="settings_reset_download_folder_summary">Использовать папку по умолчанию для скачанных песен</string>
     <string name="settings_diagnostic_logs_summary">Читайте и копируйте журнал диагностики приложения</string>
     <string name="settings_log_directory_summary">Просматривайте сохранённые журналы в файловом менеджере</string>
-    <string name="settings_check_releases_summary">Проверьте наличие новой версии Valmax Music на GitHub</string>
+    <string name="settings_check_releases_summary">Проверьте наличие новой версии Valmax Music Slim на VALMAX</string>
     <string name="settings_share_apk_summary">Поделиться пакетом установленного приложения как файлом</string>
     <string name="settings_system_font_summary">Использовать шрифт операционной системы</string>
     <string name="settings_thumbnail_shape_summary">Выберите форму обложек в развёрнутом плеере</string>

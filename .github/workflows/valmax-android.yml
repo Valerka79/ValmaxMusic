@@ -46,6 +46,7 @@ jobs:
             --tests '*BootPrepareTest' \
             --tests '*MusicServiceStartupTeardownTest' \
             --tests '*MusicServiceTaskRemovalTest' \
+            --tests '*AppUpdateManagerTest' \
             --no-daemon \
             --no-configuration-cache \
             --max-workers=2 \
