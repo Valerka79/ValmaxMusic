@@ -368,7 +368,7 @@ class MusicService :
                 }
                 val initialRequestId = player.latestQueuePlaybackRequestId
                 replacement()
-                if (shuffleEnabled) player.toggleShuffle(preserveHistory = shuffleModeEnabled != true)
+                if (shuffleEnabled) player.toggleShuffle(preserveHistory = false)
                 _shuffleModeEnabled.value = player.isShuffleEnabled
                 if (songPlaybackMode == AutomotiveSongPlaybackMode.RADIO) {
                     songs.getOrNull(startIndex)?.let { song ->

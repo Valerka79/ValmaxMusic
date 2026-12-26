@@ -2,6 +2,8 @@ name: Valmax Music Android
 
 on:
   workflow_dispatch:
+  push:
+    branches: [valmax-slim-14.2.1-test]
 
 permissions:
   contents: read
@@ -60,6 +62,8 @@ jobs:
             --tests '*PortableSettingsTest' \
             --tests '*LegacySettingsMigrationTest' \
             --tests '*SlimLocalOnlyCastTest' \
+            --tests '*YouTubeItemParserTest' \
+            --tests '*ValmaxQueueBackportTest' \
             --no-daemon \
             --no-configuration-cache \
             --max-workers=2 \

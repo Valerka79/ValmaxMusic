@@ -267,7 +267,7 @@ android {
         applicationId = "top.valmax.music"
         minSdk = 24
         targetSdk = 37
-        versionCode = 163
+        versionCode = 164
         versionName = appVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
