@@ -11,6 +11,19 @@ import com.russhwolf.settings.Settings as KmpSettings
 class PortableSettingsTest {
 
     @Test
+    fun valmaxKeepsPlaybackOnTaskClearByDefaultAndRespectsSavedChoice() {
+        val backing = FakeSettings()
+        val settings = Settings(backing)
+        assertFalse(settings.stopMusicOnTaskClear)
+
+        settings.stopMusicOnTaskClear = true
+        assertTrue(Settings(backing).stopMusicOnTaskClear)
+
+        settings.stopMusicOnTaskClear = false
+        assertFalse(Settings(backing).stopMusicOnTaskClear)
+    }
+
+    @Test
     fun retiredListenTogetherSettingsDoNotBreakBackupRestore() {
         val backing = FakeSettings()
         backing.putString("listenTogetherDesktopSession", "old-session")

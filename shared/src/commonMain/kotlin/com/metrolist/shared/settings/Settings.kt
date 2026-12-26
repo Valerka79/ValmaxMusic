@@ -534,7 +534,7 @@ class Settings(
     var pauseOnMute by preference(PauseOnMuteKey, false)
     var replaceSystemPreviousWithLike by preference(ReplaceSystemPreviousWithLikeKey, false)
     var resumeOnBluetoothConnect by preference(ResumeOnBluetoothConnectKey, false)
-    var stopMusicOnTaskClear by preference(true)
+    var stopMusicOnTaskClear by preference(false)
     var githubNTransformEnabled by preference(GitHubNTransformEnabledKey, false)
     var githubNTransformConfigUrl by preference(
         GitHubNTransformConfigUrlKey,
